@@ -3,7 +3,7 @@ allowBuilds:
 # Edad mínima de 7 días para dependencias; solo se exceptúan los paquetes propios.
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
-  - '@josepanz/*'
+  - '@konnectere/*'
   - '@tekoapp/*'
 # Advisories SIN fix (ver SECURITY.md): ignorar sólo con justificación y fecha de revisión.
 # auditConfig:
