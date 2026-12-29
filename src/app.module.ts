@@ -39,7 +39,11 @@ export class AppModule {
         // OpenTelemetry: apagado salvo OTEL_ENABLED=true (ver docs/guide/observabilidad.md de platform).
         TelemetryModule.forRoot({ env, serviceName: 'teko-backoffice-core-bff' }),
         SessionModule.forRoot(options.redis ? { ...session, redis: options.redis } : session),
-        ProxyModule.forRoot({ mountPath: `/${options.prefix ?? GLOBAL_PREFIX}`, module: 'core', ...proxy }),
+        ProxyModule.forRoot({
+          mountPath: `/${options.prefix ?? GLOBAL_PREFIX}`,
+          module: 'core',
+          ...proxy,
+        }),
       ],
       controllers: [HealthController],
       providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],

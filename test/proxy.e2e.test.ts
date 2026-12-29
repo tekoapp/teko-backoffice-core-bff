@@ -52,8 +52,20 @@ beforeAll(async () => {
       upstream: upstreamUrl,
       auth: { mode: 'none' },
       routes: [
-        { method: 'GET', path: '/orders/:id', upstreamPath: '/api/orders/:id', params: { id: 'uuid' }, permission: `${MODULE}:orders.read` },
-        { method: 'POST', path: '/orders', upstreamPath: '/api/orders', permission: `${MODULE}:orders.write`, bodyAllowlist: ['note'] },
+        {
+          method: 'GET',
+          path: '/orders/:id',
+          upstreamPath: '/api/orders/:id',
+          params: { id: 'uuid' },
+          permission: `${MODULE}:orders.read`,
+        },
+        {
+          method: 'POST',
+          path: '/orders',
+          upstreamPath: '/api/orders',
+          permission: `${MODULE}:orders.write`,
+          bodyAllowlist: ['note'],
+        },
       ],
     },
   });
@@ -70,7 +82,13 @@ afterAll(async () => {
 const call = (path: string, init: RequestInit = {}, cookie = `knx_sid=${SID}; knx_csrf=t`) =>
   fetch(`${base}${path}`, {
     ...init,
-    headers: { cookie, 'x-csrf-token': 't', 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', ...init.headers },
+    headers: {
+      cookie,
+      'x-csrf-token': 't',
+      'content-type': 'application/json',
+      'sec-fetch-site': 'same-origin',
+      ...init.headers,
+    },
   });
 
 describe('teko-backoffice-core-bff (proxy)', () => {
@@ -98,7 +116,15 @@ describe('teko-backoffice-core-bff (proxy)', () => {
     expect((await call('/users')).status).toBe(404);
     expect((await call('/orders/1')).status).toBe(400);
     expect((await call('/orders', { method: 'POST', body: '{"note":"a"}' })).status).toBe(403);
-    expect((await call('/orders', { method: 'POST', body: '{"note":"a"}', headers: { 'x-csrf-token': '' } })).status).toBe(403);
+    expect(
+      (
+        await call('/orders', {
+          method: 'POST',
+          body: '{"note":"a"}',
+          headers: { 'x-csrf-token': '' },
+        })
+      ).status,
+    ).toBe(403);
     expect(seen).toHaveLength(before);
   });
 
@@ -106,10 +132,16 @@ describe('teko-backoffice-core-bff (proxy)', () => {
     store.set(`knx:sess:${SID}`, session([`${MODULE}:orders.read`, `${MODULE}:orders.write`]));
     expect((await call('/orders', { method: 'POST', body: '{"note":"hola"}' })).status).toBe(200);
     const crossSite = { 'sec-fetch-site': 'cross-site' };
-    expect((await call('/orders', { method: 'POST', body: '{"note":"x"}', headers: crossSite })).status).toBe(403);
+    expect(
+      (await call('/orders', { method: 'POST', body: '{"note":"x"}', headers: crossSite })).status,
+    ).toBe(403);
     const evil = { origin: 'https://evil.example.test' };
-    expect((await call('/orders', { method: 'POST', body: '{"note":"x"}', headers: evil })).status).toBe(403);
-    expect((await call('/orders', { method: 'POST', body: '{"note":"x","isAdmin":true}' })).status).toBe(400);
+    expect(
+      (await call('/orders', { method: 'POST', body: '{"note":"x"}', headers: evil })).status,
+    ).toBe(403);
+    expect(
+      (await call('/orders', { method: 'POST', body: '{"note":"x","isAdmin":true}' })).status,
+    ).toBe(400);
   });
 });
 
@@ -126,6 +158,16 @@ describe('teko-backoffice-core-bff montado por el host allinone', () => {
         REDIS_URL: 'redis://no-se-usa:6379',
         PROXY_UPSTREAM_URL: upstreamUrl,
         PROXY_AUTH_MODE: 'none',
+        // Rutas propias del test: el proxy-routes.yaml del repo está vacío.
+        PROXY_ROUTES_FILE: JSON.stringify([
+          {
+            method: 'GET',
+            path: '/orders/:id',
+            upstreamPath: '/api/orders/:id',
+            params: { id: 'uuid' },
+            permission: `${MODULE}:orders.read`,
+          },
+        ]),
       },
     });
     try {
@@ -133,7 +175,9 @@ describe('teko-backoffice-core-bff montado por el host allinone', () => {
       const url = `http://127.0.0.1:${(hosted.getHttpServer().address() as AddressInfo).port}/api/alt/v1`;
       expect((await fetch(`${url}/health`)).status).toBe(200);
       // Sin COOKIE_SECURE el default es Secure: la sesión se llama __Host-knx_sid.
-      const res = await fetch(`${url}/orders/${UUID}`, { headers: { cookie: `__Host-knx_sid=${SID}` } });
+      const res = await fetch(`${url}/orders/${UUID}`, {
+        headers: { cookie: `__Host-knx_sid=${SID}` },
+      });
       expect(res.status).toBe(200);
       expect(process.env.PROXY_UPSTREAM_URL).toBe(before);
     } finally {

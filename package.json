@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "BFF proxy de core: sesión, CSRF, permisos y reenvío seguro a una API existente (sin base de datos propia)",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "exports": {
     "./app": {

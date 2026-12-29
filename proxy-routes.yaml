@@ -1,36 +1,3 @@
-# Rutas que este BFF expone hacia el sistema existente. Lo que no figura acá responde 404 (allowlist, nunca proxy abierto).
-# - permission: obligatorio (o `authenticatedOnly: true`). Formato <modulo>:<recurso>.<accion>.
-# - params: uuid | int | slug | { pattern: '<regex>' } (por defecto slug). Se validan antes de reenviar.
-# - bodyAllowlist: campos permitidos del cuerpo JSON; OBLIGATORIO en POST/PUT/PATCH ([] si no lleva cuerpo; sin él el BFF no
-#   arranca). bodyMode: reject (default) | strip. Escape explícito: bodyPassthrough: true (avisa al arrancar y queda en
-#   PROXY_MUTATION); no combinarlo con bodyAllowlist.
-# - scope: scope OAuth2 mínimo del token M2M para la ruta.
-# - auditFields: campos del cuerpo cuyo valor puede ir al evento PROXY_MUTATION (el resto nunca).
-# Se puede generar desde el OpenAPI del sistema con `pnpm knx:crud --proxy` (parte del kit): reemplaza el bloque de
-# ejemplo (knx:example) por el bloque generado (knx:generated). Las rutas escritas a mano fuera de ambos bloques ganan.
-routes:
-  # knx:example:begin — rutas de EJEMPLO de la plantilla: `pnpm knx:crud --proxy` borra este bloque al generar.
-  - { method: GET, path: /orders, upstreamPath: /api/orders, permission: 'core:orders.read', query: [page, size, sort] }
-  - { method: GET, path: /orders/:id, upstreamPath: /api/orders/:id, params: { id: uuid }, permission: 'core:orders.read' }
-  - method: POST
-    path: /orders
-    upstreamPath: /api/orders
-    permission: 'core:orders.write'
-    scope: orders:write
-    bodyAllowlist: [customerId, items, note]
-    auditFields: [customerId]
-  - method: PATCH
-    path: /orders/:id
-    upstreamPath: /api/orders/:id
-    params: { id: uuid }
-    permission: 'core:orders.write'
-    scope: orders:write
-    bodyAllowlist: [status, note]
-  - method: POST
-    path: /orders/:id/cancel
-    upstreamPath: /api/orders/:id/cancel
-    params: { id: uuid }
-    permission: 'core:orders.write'
-    scope: orders:write
-    bodyAllowlist: [] # sin cuerpo: solo {} o vacío
-  # knx:example:end
+# Allowlist del proxy hacia el core (lo no declarado responde 404). Todavía vacía: las rutas del backoffice se sirven por
+# dominio (`/api/<dominio>/v1`) desde código propio (ver README, "Estructura prevista").
+routes: []

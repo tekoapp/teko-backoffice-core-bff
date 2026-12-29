@@ -17,22 +17,14 @@ WORKDIR /app
 
 # --- deps: descarga el store completo desde el lockfile (cacheable) ---
 FROM base AS deps
-COPY pnpm-lock.yaml pnpm-workspace.yaml* .npmrc* ./
-RUN --mount=type=secret,id=npm_token \
-    --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    if [ -f /run/secrets/npm_token ]; then \
-      echo "//npm.pkg.github.com/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
-    fi; \
+COPY pnpm-lock.yaml pnpm-workspace.yaml* ./
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm fetch
 
 # --- build: compila TypeScript y genera el cliente de Prisma (sólo descarta lo que no pasa al runtime) ---
 FROM deps AS build
 COPY . .
-RUN --mount=type=secret,id=npm_token \
-    --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    if [ -f /run/secrets/npm_token ]; then \
-      echo "//npm.pkg.github.com/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
-    fi; \
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --prefer-offline \
     && (test ! -f prisma/schema.prisma || pnpm exec prisma generate) \
     && pnpm build
@@ -41,12 +33,8 @@ RUN --mount=type=secret,id=npm_token \
 # `install --prod` desvincula pero no borra) sólo con dependencias de producción (la CLI de Prisma es devDependency) ---
 FROM base AS prod-deps
 ARG WITH_FCM
-COPY pnpm-lock.yaml pnpm-workspace.yaml* .npmrc* package.json ./
-RUN --mount=type=secret,id=npm_token \
-    --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    if [ -f /run/secrets/npm_token ]; then \
-      echo "//npm.pkg.github.com/:_authToken=$(cat /run/secrets/npm_token)" >> /root/.npmrc; \
-    fi; \
+COPY pnpm-lock.yaml pnpm-workspace.yaml* package.json ./
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     if [ "$WITH_FCM" = "true" ]; then opt=""; else opt="--no-optional"; fi; \
     pnpm install --frozen-lockfile --prod --ignore-scripts $opt \
     # El cliente generado importa sólo el compilador de consultas de PostgreSQL: se descartan los de otros motores.
@@ -80,6 +68,7 @@ ENV NODE_ENV=production PORT=3000 MODULE_ID=${MODULE_ID}
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/package.json ./package.json
+COPY --chown=node:node proxy-routes.yaml ./proxy-routes.yaml
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 \

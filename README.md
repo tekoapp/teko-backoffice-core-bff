@@ -1,36 +1,56 @@
 # teko-backoffice-core-bff
 
-BFF proxy de `core`: traduce la sesión del usuario (cookie `<COOKIE_PREFIX>_sid`, Redis) al acceso hacia una **API existente**,
-sin base de datos propia. Rutas `/api/core/v1/...`.
+BFF **compartido** por los micro frontends del backoffice de TekoApp. Usa la sesión que crea auth-bff (cookie `tkb_sid`,
+Redis) y habla con el core (TekoApp-Backend, rutas `/admin/*`) con el access token de guardian. No tiene base de datos.
 
-## Cómo funciona
+Hoy es la base de configuración: expone `GET /api/core/v1/health` y una allowlist de proxy vacía. No hay lógica de negocio.
 
-1. `SessionGuard`-equivalente: sin sesión válida, 401. En métodos no seguros, origen permitido (`Origin` del propio host o
-   de `ALLOWED_ORIGINS`/`APP_BASE_URL`, o `Sec-Fetch-Site` que no sea `cross-site`) y CSRF double-submit
-   (`__Host-<COOKIE_PREFIX>_csrf`, o `<COOKIE_PREFIX>_csrf` con `COOKIE_SECURE=false`, + `X-CSRF-Token`).
-2. **Allowlist** (`proxy-routes.yaml`): lo no declarado es 404 (método distinto, 405). Cada ruta exige un permiso
-   `<modulo>:<recurso>.<accion>` (o `authenticatedOnly: true`) y valida sus parámetros (`uuid|int|slug`). Las mutaciones
-   `POST`/`PUT`/`PATCH` exigen `bodyAllowlist` (`[]` sin cuerpo; sin él no arranca) o el escape `bodyPassthrough: true`.
-3. Credencial hacia el core (`PROXY_AUTH_MODE`): `client-credentials` (recomendado), `token-exchange`, `session-token`,
-   `mtls` o `legacy-basic` (solo compatibilidad). Más la **aserción firmada del actor** (`X-Actor-Assertion`).
-4. Auditoría: `PROXY_REQUEST_DENIED`, `PROXY_MUTATION` y `PROXY_UPSTREAM_ERROR` (JSON en stdout, mismo `traceId` que el core).
+## Estructura prevista
 
-Todo el detalle (variables, verificador para el core, checklist OWASP) está en `docs/guide/bff-proxy.md` de la plataforma.
-
-## Desarrollo
-
-```bash
-pnpm install
-cp .env.template .env   # completar issuer, secretos y la URL del upstream
-pnpm build && pnpm start
-pnpm test               # e2e contra un upstream falso
+```
+src/
+  common/          transversal, extraíble como @tekoapp/teko-backoffice-bff-common: cliente al core,
+                   adaptadores (sobre, paginación, query), errores RFC 9457, guard de permiso, auditoría
+  api/<dominio>/   capa HTTP que ve el MFE: controllers, DTOs y permisos
+  modules/<dominio>/  integración con el core: services, mappers y tipos
+openapi/<dominio>.openapi.json   contrato publicado por dominio
 ```
 
-El archivo `.env.template` lo mantiene `pnpm knx:config`; los secretos no van al repo.
+Dominio = grupo consumidor (`operacion`, `finanzas`, `catalogos`), cada uno montado en `/api/<dominio>/v1/*`. Un dominio
+no importa de otro, solo de `common`. Para partirlo en un BFF por MFE se mueven `api/<d>` y `modules/<d>` a un repo nuevo
+y se apunta `/api/<d>` a ese BFF; los MFE no cambian.
 
-## Observabilidad (opcional)
+## Puertos
 
-OpenTelemetry está apagado por defecto. Para encenderlo: instalar los paquetes de OTel listados en
-`docs/guide/observabilidad.md` de la plataforma, definir `OTEL_ENABLED=true`,
-`OTEL_EXPORTER_OTLP_ENDPOINT` y (opcional) `OTEL_SERVICE_NAME`, y arrancar con
-`NODE_OPTIONS="--import @konnectere/bff-kit/telemetry/register"` para que también se instrumenten los módulos ESM.
+| Pieza                       | Puerto |
+| --------------------------- | ------ |
+| core-bff                    | 3205   |
+| auth-bff                    | 3201   |
+| core (TekoApp-Backend e2e)  | 3100   |
+| Redis (compose de auth-bff) | 56380  |
+
+## Correr en local
+
+Requiere Node 24 (`.nvmrc`), pnpm 12.29.0 y el Redis de auth-bff (`docker compose up -d` en ese repo).
+
+```bash
+pnpm install --frozen-lockfile
+cp .env.template .env    # completar PROXY_AUTH_BFF_API_KEY
+pnpm build && pnpm start
+```
+
+Verificación: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build`.
+
+## GitHub Actions
+
+| Variable                                                                 | Apaga (con `false`)                               | Sin definir              |
+| ------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------ |
+| `ACTIONS_ENABLED`                                                        | todos los jobs                                    | encendido                |
+| `ACTIONS_ON_PRIVATE`                                                     | (con `true` permite correr si el repo es privado) | en privado no corre nada |
+| `SECURITY_SCAN_ENABLED`                                                  | gitleaks, Trivy, jscpd, CodeQL, dependency-review | encendido                |
+| `DOCKER_ENABLED`                                                         | build y escaneo de imagen (no se publica)         | encendido                |
+| `RELEASE_ENABLED`                                                        | release (tag y GitHub Release)                    | encendido                |
+| `SECURITY_CODEQL`, `SECURITY_DEPENDENCY_REVIEW`, `SECURITY_SARIF_UPLOAD` | con `true` los activa en privado                  | solo en público          |
+
+Secreto opcional `GH_TOKEN`: sin él el release no commitea `CHANGELOG.md`/`package.json` (avisa y sigue).
+No instala nada de GitHub Packages.
