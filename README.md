@@ -30,6 +30,7 @@ pública.
   declarado responde 400. `categories` solo pagina (el core no ordena ni busca ese listado).
 - Errores: `application/problem+json` con `{ type, title, status, detail, code, errors? }`.
   - `UNAUTHENTICATED` (sin sesión), `TOKEN_EXPIRED` o `INVALID_TOKEN` (401); `VALIDATION_ERROR` (400).
+  - `TOO_MANY_REQUESTS` (429 del limitador del BFF, con `Retry-After`; el cupo es en memoria, por réplica).
   - 400, 403, 404, 409 y 422 del core conservan su mensaje; 429 conserva `Retry-After`.
   - Fallos del core o de auth-bff: 502, 503 (`AUTH_PROVIDER_UNAVAILABLE`) o 504 (`UPSTREAM_TIMEOUT`), sin detalles.
 - Las mutaciones exigen `X-CSRF-Token` y quedan registradas (actor, acción, id y resultado, sin cuerpo).
@@ -60,6 +61,9 @@ MFE se mueven `api/<d>` y `modules/<d>` a un repo nuevo y se apunta `/api/<d>` a
 | `PROXY_AUTH_BFF_API_KEY`  | clave de servicio ante auth-bff                                           | no arranca  |
 | `BACKEND_BFF_FORWARD_KEY` | habilita enviar la IP del navegador al core (`X-Teko-Client-Ip`)          | no se envía |
 | `CORE_TIMEOUT_MS`         | tiempo máximo por llamada al core                                         | `10000`     |
+| `RATE_LIMIT_TTL_SECONDS`  | ventana del limitador del BFF                                             | `60`        |
+| `RATE_LIMIT_READ_MAX`     | lecturas por sesión (sin sesión, por IP) en la ventana                    | `300`       |
+| `RATE_LIMIT_MUTATION_MAX` | mutaciones por sesión en la ventana                                       | `60`        |
 | `TRUST_PROXY`             | `false`, cantidad de saltos (`true` = 1) o lista de redes delante del BFF | `false`     |
 
 ## Puertos

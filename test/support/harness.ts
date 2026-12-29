@@ -71,7 +71,10 @@ export interface Harness {
   auth: Seen[];
   onCore(handler: Handler): void;
   onAuth(handler: Handler): void;
-  signIn(permissions: string[], tokens?: { accessToken?: string; expiresInMs?: number }): void;
+  signIn(
+    permissions: string[],
+    options?: { accessToken?: string; expiresInMs?: number; sid?: string },
+  ): void;
   call(path: string, init?: RequestInit, cookie?: string): Promise<Response>;
   send(method: string, path: string, body?: unknown): Promise<Response>;
   reset(): void;
@@ -131,11 +134,14 @@ export async function startHarness(env: Record<string, string> = {}): Promise<Ha
     onAuth: (handler) => {
       authHandler = handler;
     },
-    signIn: (permissions, { accessToken = 'token-de-sesion', expiresInMs = 3_600_000 } = {}) => {
+    signIn: (
+      permissions,
+      { accessToken = 'token-de-sesion', expiresInMs = 3_600_000, sid = SID } = {},
+    ) => {
       store.set(
-        `knx:sess:${SID}`,
+        `knx:sess:${sid}`,
         JSON.stringify({
-          sid: SID,
+          sid,
           userId: 'u1',
           provider: 'guardian',
           authMethod: 'oidc',

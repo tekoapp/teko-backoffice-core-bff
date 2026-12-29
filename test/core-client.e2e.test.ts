@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_PATH,
   BFF_KEY,
@@ -111,22 +112,58 @@ describe('identidad hacia el core', () => {
     expect(bff.core).toHaveLength(1);
   });
 
+  // Lo que responde auth-bff cuando ya no hay sesión con la que seguir: el shell vuelve a pedir login.
   it.each([
-    [404, 401, 'TOKEN_EXPIRED'],
-    [500, 502, 'AUTH_REFRESH_FAILED'],
-  ])('si auth-bff responde %i el MFE recibe %i %s', async (authStatus, status, code) => {
+    [404, 'Sesión inexistente o expirada'],
+    [401, 'Sesión inexistente o expirada'],
+    [401, 'La sesión no tiene refresh token'],
+    [401, 'Sesión sin refresh token'],
+    [401, 'No se pudo refrescar la sesión'],
+    [401, 'El token refrescado pertenece a otro sujeto'],
+  ])('auth-bff %i «%s» es 401 UNAUTHENTICATED', async (authStatus, detail) => {
     // Arrange
     bff.signIn([READ], { expiresInMs: 0 });
-    bff.onAuth(() => ({ status: authStatus, body: {} }));
+    bff.onAuth(() => ({ status: authStatus, body: { status: authStatus, detail } }));
 
     // Act
     const res = await bff.call(PATH);
 
     // Assert
-    expect(res.status).toBe(status);
-    expect(await res.json()).toMatchObject({ code });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ code: 'UNAUTHENTICATED' });
     expect(bff.core).toHaveLength(0);
   });
+
+  // Un fallo de configuración no puede disfrazarse de sesión vencida: el shell entraría en bucle de login.
+  it.each([
+    [401, { detail: 'API key inválida' }],
+    [401, { detail: 'API key requerida' }],
+    [401, {}],
+    [403, { detail: 'Sesión inexistente o expirada' }],
+    [400, { detail: 'La sesión es de un proveedor local' }],
+    [500, {}],
+  ])(
+    'auth-bff %i %j es 502 AUTH_REFRESH_FAILED y se registra sin secretos',
+    async (status, body) => {
+      // Arrange
+      bff.signIn([READ], { expiresInMs: 0 });
+      bff.onAuth(() => ({ status, body }));
+      const log = vi.spyOn(Logger.prototype, 'error');
+
+      // Act
+      const res = await bff.call(PATH);
+
+      // Assert
+      expect(res.status).toBe(502);
+      expect(await res.json()).toMatchObject({ code: 'AUTH_REFRESH_FAILED' });
+      const logged = JSON.stringify(log.mock.calls);
+      expect(logged).toContain(`(${String(status)})`);
+      expect(logged).not.toContain(SERVICE_KEY);
+      expect(logged).not.toContain(SID);
+      expect(bff.core).toHaveLength(0);
+      log.mockRestore();
+    },
+  );
 });
 
 describe('errores del core como problem+json', () => {

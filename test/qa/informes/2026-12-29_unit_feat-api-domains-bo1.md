@@ -41,3 +41,15 @@ Ninguno abierto.
 ## Veredicto
 
 APROBADO CON OBSERVACIONES: todo en verde en la última corrida; pendiente lo listado arriba.
+
+## Segunda corrida: limitador propio y errores del refresh de sesión
+
+Mismo entorno. Tests escritos primero (15 en rojo antes de implementar).
+
+Totales: 126 pasaron, 0 fallaron, de 126 (8 archivos). typecheck, lint (0 errores, 0 advertencias), format check, build,
+openapi:check, verify:forbidden, audit (nivel alto) y jscpd en verde.
+
+La observación sobre el limitador de la primera corrida queda cerrada: el BFF limita por sesión (o por IP sin sesión),
+en memoria de cada réplica.
+
+Veredicto: APROBADO CON OBSERVACIONES: sigue pendiente la prueba contra los servicios reales.

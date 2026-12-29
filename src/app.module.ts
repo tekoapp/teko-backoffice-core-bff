@@ -9,6 +9,7 @@ import {
 } from '@konnectere/bff-kit';
 import { CommonModule } from './common/common.module.js';
 import { coreConfigFromEnv } from './common/core-client/core.config.js';
+import { rateLimitFromEnv } from './common/rate-limit/rate-limit.config.js';
 import { API_VERSION } from './constants.js';
 import { DOMAINS } from './domains.js';
 import { HealthController } from './health.controller.js';
@@ -33,7 +34,7 @@ export class AppModule {
         // OpenTelemetry: apagado salvo OTEL_ENABLED=true (ver docs/guide/observabilidad.md de platform).
         TelemetryModule.forRoot({ env, serviceName: 'teko-backoffice-core-bff' }),
         SessionModule.forRoot(options.redis ? { ...session, redis: options.redis } : session),
-        CommonModule.forRoot(coreConfigFromEnv(env)),
+        CommonModule.forRoot(coreConfigFromEnv(env), rateLimitFromEnv(env)),
         ...DOMAINS.map((domain) => domain.module),
         RouterModule.register(
           DOMAINS.map(({ name, module }) => ({ path: `${name}/${API_VERSION}`, module })),

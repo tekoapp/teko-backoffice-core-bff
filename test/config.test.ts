@@ -4,6 +4,7 @@ import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { coreConfigFromEnv } from '../src/common/core-client/core.config.js';
+import { rateLimitFromEnv } from '../src/common/rate-limit/rate-limit.config.js';
 import { loadConfig } from '../src/config.js';
 
 const template = () => parseEnv(readFileSync('.env.template', 'utf8')) as Record<string, string>;
@@ -58,6 +59,18 @@ describe('configuración de desarrollo', () => {
   it('rechaza un PORT inválido', () => {
     expect(() => loadConfig({ PORT: 'x' })).toThrow('PORT');
   });
+
+  it('limita por defecto 300 lecturas y 60 mutaciones por minuto', () => {
+    expect(rateLimitFromEnv({})).toEqual({ ttlMs: 60_000, readMax: 300, mutationMax: 60 });
+    expect(rateLimitFromEnv(filled())).toEqual({ ttlMs: 60_000, readMax: 300, mutationMax: 60 });
+  });
+
+  it.each(['RATE_LIMIT_TTL_SECONDS', 'RATE_LIMIT_READ_MAX', 'RATE_LIMIT_MUTATION_MAX'])(
+    'no arranca con %s inválida',
+    (name) => {
+      expect(() => rateLimitFromEnv({ [name]: '0' })).toThrow(name);
+    },
+  );
 
   it('arranca con la plantilla completada, con prefijo propio y sin tocar process.env', async () => {
     // Arrange
