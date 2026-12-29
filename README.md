@@ -16,7 +16,7 @@ src/
 openapi/<dominio>.openapi.json   contrato publicado por dominio
 ```
 
-Dominio = grupo consumidor (`operacion`, `finanzas`, `catalogos`), cada uno montado en `/api/<dominio>/v1/*`. Un dominio
+Dominio = grupo consumidor (`operations`, `finance`, `catalogs`), cada uno montado en `/api/<dominio>/v1/*`. Un dominio
 no importa de otro, solo de `common`. Para partirlo en un BFF por MFE se mueven `api/<d>` y `modules/<d>` a un repo nuevo
 y se apunta `/api/<d>` a ese BFF; los MFE no cambian.
 
