@@ -1,0 +1,68 @@
+# Plantilla TekoApp Backoffice: CI para BFFs (NestJS). Copiada por scripts/sync-templates.mjs.
+# Minutos de Actions (plan Free): PRs y ramas largas únicamente (sin duplicar push+PR), `verify` corre siempre (también en cambios solo-docs),
+# se cancela la corrida anterior de la misma ref y el cache de pnpm viene de setup-node.
+name: CI
+
+on:
+  push:
+    branches: [master, qa, develop, 'release/**', 'hotfix/**']
+  # Sin paths-ignore a propósito (ni en push ni en PR): un check requerido que no corre deja el PR bloqueado.
+  pull_request:
+    branches: [master, qa, develop]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  # Seguridad y calidad (ADR 0014): gitleaks, Trivy fs y jscpd siempre; CodeQL, dependency-review, subida SARIF y
+  # SonarCloud con toggles (públicos o variable del repo). Detalle en security.yml.
+  security:
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+      pull-requests: write
+    secrets: inherit
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@tekoapp'
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      # Falla ante vulnerabilidades altas o críticas (incluye devDependencies). Un advisory sin fix se
+      # ignora de forma justificada: ver SECURITY.md (auditConfig.ignoreGhsas).
+      - name: Auditoría de dependencias
+        run: pnpm audit --audit-level=high --prod=false
+      - name: Formato
+        run: pnpm format:check
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Test (cobertura)
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage
+          path: '**/coverage'
+          if-no-files-found: ignore
+          retention-days: 7
