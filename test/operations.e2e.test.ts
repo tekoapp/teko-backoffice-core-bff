@@ -139,6 +139,35 @@ describe('contadores de colas', () => {
     expect(res.status).toBe(401);
   });
 
+  it.each([
+    { authStatus: 500, authCode: 'INTERNAL_ERROR', status: 502 },
+    { authStatus: 401, authCode: 'INVALID_API_KEY', status: 502 },
+    { authStatus: 503, authCode: 'IDP_UNAVAILABLE', status: 503 },
+  ])('si el refresh falla con $authCode responde $status, no un panel vacío', async (failure) => {
+    // Arrange
+    bff.signIn(ALL_QUEUES, { expiresInMs: 0 });
+    bff.onAuth(() => ({ status: failure.authStatus, body: { code: failure.authCode } }));
+
+    // Act
+    const res = await bff.call(`${BASE}/counters`);
+
+    // Assert
+    expect(res.status).toBe(failure.status);
+  });
+
+  it('sin respuesta de auth-bff los contadores responden 503', async () => {
+    // Arrange
+    const offline = await startHarness({ PROXY_AUTH_BFF_URL: 'http://127.0.0.1:1/refresh' });
+    offline.signIn(ALL_QUEUES, { expiresInMs: 0 });
+
+    // Act
+    const res = await offline.call(`${BASE}/counters`);
+    await offline.close();
+
+    // Assert
+    expect(res.status).toBe(503);
+  });
+
   it('con el token vencido pide uno solo a auth-bff para todas las colas', async () => {
     // Arrange
     bff.signIn(ALL_QUEUES, { expiresInMs: 0 });

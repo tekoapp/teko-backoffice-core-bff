@@ -32,7 +32,9 @@ pública.
   - `UNAUTHENTICATED` (sin sesión), `TOKEN_EXPIRED` o `INVALID_TOKEN` (401); `VALIDATION_ERROR` (400).
   - `TOO_MANY_REQUESTS` (429 del limitador del BFF, con `Retry-After`; el cupo es en memoria, por réplica).
   - 400, 403, 404, 409 y 422 del core conservan su mensaje; 429 conserva `Retry-After`.
-  - Fallos del core o de auth-bff: 502, 503 (`AUTH_PROVIDER_UNAVAILABLE`) o 504 (`UPSTREAM_TIMEOUT`), sin detalles.
+  - Fallos del core: 502, 503 (`AUTH_PROVIDER_UNAVAILABLE`) o 504 (`UPSTREAM_TIMEOUT`), sin detalles.
+  - Refresh de la sesión: 401 `UNAUTHENTICATED` si ya no hay sesión; 503 `IDP_UNAVAILABLE` si el proveedor de
+    identidad no responde; `AUTH_REFRESH_FAILED` con 503 si auth-bff no responde y 502 en cualquier otro caso.
 - Las mutaciones exigen `X-CSRF-Token` y quedan registradas (actor, acción, id y resultado, sin cuerpo).
 
 ## Estructura

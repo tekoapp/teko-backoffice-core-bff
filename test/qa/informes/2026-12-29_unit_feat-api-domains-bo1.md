@@ -53,3 +53,13 @@ La observación sobre el limitador de la primera corrida queda cerrada: el BFF l
 en memoria de cada réplica.
 
 Veredicto: APROBADO CON OBSERVACIONES: sigue pendiente la prueba contra los servicios reales.
+
+## Tercera corrida: codes de auth-bff
+
+Mismo entorno. Tests escritos primero (11 en rojo antes de implementar). El BFF decide por el `code` de auth-bff y los
+contadores propagan los fallos de refresh.
+
+Totales: 132 pasaron, 0 fallaron, de 132 (8 archivos). typecheck, lint (0 errores, 0 advertencias), format check, build,
+openapi:check y verify:forbidden en verde.
+
+Veredicto: APROBADO CON OBSERVACIONES: sigue pendiente la prueba contra los servicios reales.

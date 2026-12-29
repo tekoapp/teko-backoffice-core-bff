@@ -113,35 +113,34 @@ describe('identidad hacia el core', () => {
   });
 
   // Lo que responde auth-bff cuando ya no hay sesión con la que seguir: el shell vuelve a pedir login.
-  it.each([
-    [404, 'Sesión inexistente o expirada'],
-    [401, 'Sesión inexistente o expirada'],
-    [401, 'La sesión no tiene refresh token'],
-    [401, 'Sesión sin refresh token'],
-    [401, 'No se pudo refrescar la sesión'],
-    [401, 'El token refrescado pertenece a otro sujeto'],
-  ])('auth-bff %i «%s» es 401 UNAUTHENTICATED', async (authStatus, detail) => {
-    // Arrange
-    bff.signIn([READ], { expiresInMs: 0 });
-    bff.onAuth(() => ({ status: authStatus, body: { status: authStatus, detail } }));
+  it.each(['SESSION_NOT_FOUND', 'SESSION_REFRESH_REJECTED', 'SESSION_NO_REFRESH_TOKEN'])(
+    'auth-bff 401 %s es 401 UNAUTHENTICATED',
+    async (authCode) => {
+      // Arrange
+      bff.signIn([READ], { expiresInMs: 0 });
+      bff.onAuth(() => ({ status: 401, body: { status: 401, code: authCode } }));
 
-    // Act
-    const res = await bff.call(PATH);
+      // Act
+      const res = await bff.call(PATH);
 
-    // Assert
-    expect(res.status).toBe(401);
-    expect(await res.json()).toMatchObject({ code: 'UNAUTHENTICATED' });
-    expect(bff.core).toHaveLength(0);
-  });
+      // Assert
+      expect(res.status).toBe(401);
+      expect(await res.json()).toMatchObject({ code: 'UNAUTHENTICATED' });
+      expect(bff.core).toHaveLength(0);
+    },
+  );
 
   // Un fallo de configuración no puede disfrazarse de sesión vencida: el shell entraría en bucle de login.
   it.each([
-    [401, { detail: 'API key inválida' }],
-    [401, { detail: 'API key requerida' }],
-    [401, {}],
-    [403, { detail: 'Sesión inexistente o expirada' }],
-    [400, { detail: 'La sesión es de un proveedor local' }],
-    [500, {}],
+    [401, { code: 'INVALID_API_KEY' }],
+    [401, { detail: 'Sesión inexistente o expirada' }],
+    [403, { code: 'SESSION_NOT_FOUND' }],
+    [400, { code: 'SESSION_WITHOUT_IDP_TOKEN' }],
+    [400, { code: 'INVALID_REQUEST' }],
+    [404, {}],
+    [500, { code: 'INTERNAL_ERROR' }],
+    [503, {}],
+    [200, { otra: 'cosa' }],
   ])(
     'auth-bff %i %j es 502 AUTH_REFRESH_FAILED y se registra sin secretos',
     async (status, body) => {
@@ -157,13 +156,41 @@ describe('identidad hacia el core', () => {
       expect(res.status).toBe(502);
       expect(await res.json()).toMatchObject({ code: 'AUTH_REFRESH_FAILED' });
       const logged = JSON.stringify(log.mock.calls);
-      expect(logged).toContain(`(${String(status)})`);
+      expect(logged).toContain(`(${String(status)}`);
       expect(logged).not.toContain(SERVICE_KEY);
       expect(logged).not.toContain(SID);
       expect(bff.core).toHaveLength(0);
       log.mockRestore();
     },
   );
+
+  it('si guardian no responde es 503 IDP_UNAVAILABLE y no se pide login de nuevo', async () => {
+    // Arrange
+    bff.signIn([READ], { expiresInMs: 0 });
+    bff.onAuth(() => ({ status: 503, body: { status: 503, code: 'IDP_UNAVAILABLE' } }));
+
+    // Act
+    const res = await bff.call(PATH);
+
+    // Assert
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: 'IDP_UNAVAILABLE' });
+    expect(bff.core).toHaveLength(0);
+  });
+
+  it('si no hay respuesta de auth-bff es 503 AUTH_REFRESH_FAILED', async () => {
+    // Arrange
+    const offline = await startHarness({ PROXY_AUTH_BFF_URL: 'http://127.0.0.1:1/refresh' });
+    offline.signIn([READ], { expiresInMs: 0 });
+
+    // Act
+    const res = await offline.call(PATH);
+    await offline.close();
+
+    // Assert
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: 'AUTH_REFRESH_FAILED' });
+  });
 });
 
 describe('errores del core como problem+json', () => {

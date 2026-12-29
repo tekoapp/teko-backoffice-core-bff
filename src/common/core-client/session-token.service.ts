@@ -7,24 +7,32 @@ import type { CoreConfig } from './core.config.js';
 const SKEW_MS = 30_000;
 const AUTH_TIMEOUT_MS = 5000;
 /**
- * `detail` de los 401 de auth-bff que hablan de la sesión. Cualquier otro 401 (p. ej. la clave de servicio mal
- * cargada) es un fallo de configuración: tratarlo como sesión vencida dejaría al usuario en un bucle de login.
+ * `code` de auth-bff que significan que ya no hay sesión con la que seguir. Cualquier otro rechazo (p. ej. la clave de
+ * servicio mal cargada) es un fallo de configuración: tratarlo como sesión vencida dejaría al usuario en un bucle de
+ * login.
  */
-const SESSION_GONE_DETAILS = new Set([
-  'Sesión inexistente o expirada',
-  'La sesión no tiene refresh token',
-  'Sesión sin refresh token',
-  'No se pudo refrescar la sesión',
-  'El token refrescado pertenece a otro sujeto',
+const SESSION_GONE_CODES = new Set([
+  'SESSION_NOT_FOUND',
+  'SESSION_REFRESH_REJECTED',
+  'SESSION_NO_REFRESH_TOKEN',
 ]);
 
 interface AuthReply {
   accessToken?: unknown;
-  detail?: unknown;
+  code?: unknown;
 }
 
-const sessionIsGone = (status: number, detail: unknown): boolean =>
-  status === 404 || (status === 401 && SESSION_GONE_DETAILS.has(String(detail)));
+/** auth-bff no pudo entregar el token aunque la sesión puede seguir viva. */
+export class SessionRefreshError extends BffProblem {}
+
+const failure = (status: number, code: unknown): BffProblem => {
+  if (status === 401 && SESSION_GONE_CODES.has(String(code))) {
+    return new BffProblem(401, 'UNAUTHENTICATED', { detail: 'La sesión venció' });
+  }
+  // El proveedor de identidad no respondió: auth-bff conserva la sesión.
+  if (status === 503 && code === 'IDP_UNAVAILABLE') return new SessionRefreshError(503, code);
+  return new SessionRefreshError(502, 'AUTH_REFRESH_FAILED');
+};
 
 /**
  * Access token de la sesión. Si venció (o el core lo rechazó) se pide a auth-bff, que lo refresca y lo guarda en la
@@ -54,14 +62,11 @@ export class SessionTokenService {
     const response = await this.post(sid);
     const data = (await response.json().catch(() => undefined)) as AuthReply | undefined;
     if (response.ok && typeof data?.accessToken === 'string') return data.accessToken;
-    if (sessionIsGone(response.status, data?.detail)) {
-      this.logger.warn(`auth-bff: la sesión ya no existe (${response.status})`);
-      throw new BffProblem(401, 'UNAUTHENTICATED', { detail: 'La sesión venció' });
-    }
-    this.logger.error(
-      `auth-bff rechazó el refresh (${response.status}): revisar PROXY_AUTH_BFF_URL y PROXY_AUTH_BFF_API_KEY`,
-    );
-    throw new BffProblem(502, 'AUTH_REFRESH_FAILED');
+    const problem = failure(response.status, data?.code);
+    const reason = `auth-bff no entregó el token (${response.status} ${problem.code})`;
+    if (problem.getStatus() === 401) this.logger.warn(reason);
+    else this.logger.error(reason);
+    throw problem;
   }
 
   private async post(sid: string): Promise<Response> {
@@ -75,7 +80,7 @@ export class SessionTokenService {
       });
     } catch {
       this.logger.error('auth-bff no respondió al refresh');
-      throw new BffProblem(502, 'AUTH_REFRESH_FAILED');
+      throw new SessionRefreshError(503, 'AUTH_REFRESH_FAILED');
     }
   }
 }

@@ -1,10 +1,15 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { hasPermission } from '@konnectere/contracts';
 import { CoreClient } from '../../common/core-client/core-client.js';
+import { SessionRefreshError } from '../../common/core-client/session-token.service.js';
 import type { RequestContext } from '../../common/http/request-context.js';
 import { pick } from '../../common/mapping/pick.js';
 import type { Dashboard, PaymentsSummary, PaymentsTrends, QueueCounters } from './panel.types.js';
 import { QUEUE_SOURCES } from './queue-sources.js';
+
+const isSessionFailure = (error: unknown): boolean =>
+  error instanceof SessionRefreshError ||
+  (error instanceof HttpException && error.getStatus() === 401);
 
 @Injectable()
 export class PanelService {
@@ -42,7 +47,7 @@ export class PanelService {
     return pick(data, ['trends', 'days']);
   }
 
-  /** Consulta en paralelo las colas permitidas. Una cola caída se omite; una sesión rechazada no. */
+  /** Consulta en paralelo las colas permitidas. Una cola caída se omite; un fallo de sesión o de refresh no. */
   async counters(context: RequestContext): Promise<QueueCounters> {
     const allowed = QUEUE_SOURCES.filter(({ permission }) =>
       hasPermission(context.session.permissions, [permission], 'any'),
@@ -56,7 +61,7 @@ export class PanelService {
       if (!counter) continue;
       if (result.status === 'fulfilled') {
         counters[counter] = result.value;
-      } else if (result.reason instanceof HttpException && result.reason.getStatus() === 401) {
+      } else if (isSessionFailure(result.reason)) {
         throw result.reason;
       } else {
         this.logger.warn(`contador ${counter} no disponible`);
