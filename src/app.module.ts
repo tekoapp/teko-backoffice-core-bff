@@ -1,26 +1,21 @@
 import { type DynamicModule, Module } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { RouterModule } from '@nestjs/core';
 import {
-  ProblemDetailsFilter,
-  ProxyModule,
-  type ProxyModuleOptions,
   type RedisLike,
   SessionModule,
   type SessionModuleOptions,
-  TelemetryModule,
-  proxyOptionsFromEnv,
   sessionOptionsFromEnv,
+  TelemetryModule,
 } from '@konnectere/bff-kit';
-import { GLOBAL_PREFIX } from './constants.js';
+import { CommonModule } from './common/common.module.js';
+import { coreConfigFromEnv } from './common/core-client/core.config.js';
+import { API_VERSION } from './constants.js';
+import { DOMAINS } from './domains.js';
 import { HealthController } from './health.controller.js';
 
 export interface AppModuleOptions {
   /** Sesión (Redis o JWT); por defecto desde `SESSION_*`/`REDIS_URL`. */
   session?: SessionModuleOptions;
-  /** Proxy; por defecto desde `PROXY_*`/`M2M_*`. */
-  proxy?: ProxyModuleOptions;
-  /** Prefijo global donde se monta el proxy; por defecto `/api/<modulo>/v1`. */
-  prefix?: string;
   /** Variables de entorno propias (host allinone); por defecto `process.env`. */
   env?: Record<string, string | undefined>;
   /** Cliente Redis compartido (host allinone); si falta se crea desde `REDIS_URL`. */
@@ -31,7 +26,6 @@ export interface AppModuleOptions {
 export class AppModule {
   static forRoot(options: AppModuleOptions = {}): DynamicModule {
     const env = options.env ?? process.env;
-    const proxy = options.proxy ?? proxyOptionsFromEnv(env);
     const session = options.session ?? sessionOptionsFromEnv(env);
     return {
       module: AppModule,
@@ -39,14 +33,13 @@ export class AppModule {
         // OpenTelemetry: apagado salvo OTEL_ENABLED=true (ver docs/guide/observabilidad.md de platform).
         TelemetryModule.forRoot({ env, serviceName: 'teko-backoffice-core-bff' }),
         SessionModule.forRoot(options.redis ? { ...session, redis: options.redis } : session),
-        ProxyModule.forRoot({
-          mountPath: `/${options.prefix ?? GLOBAL_PREFIX}`,
-          module: 'core',
-          ...proxy,
-        }),
+        CommonModule.forRoot(coreConfigFromEnv(env)),
+        ...DOMAINS.map((domain) => domain.module),
+        RouterModule.register(
+          DOMAINS.map(({ name, module }) => ({ path: `${name}/${API_VERSION}`, module })),
+        ),
       ],
       controllers: [HealthController],
-      providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],
     };
   }
 }

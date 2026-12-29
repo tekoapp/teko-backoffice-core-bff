@@ -1,0 +1,252 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  ADMIN_PATH,
+  BFF_KEY,
+  fail,
+  type Harness,
+  ok,
+  SERVICE_KEY,
+  SID,
+  startHarness,
+} from './support/harness.js';
+
+const PATH = '/catalogs/v1/categories/7';
+const READ = 'teko:categories.read';
+
+let bff: Harness;
+
+beforeAll(async () => {
+  bff = await startHarness({ CORE_TIMEOUT_MS: '300' });
+});
+afterAll(() => bff.close());
+beforeEach(() => {
+  bff.reset();
+  bff.signIn([READ]);
+});
+
+describe('identidad hacia el core', () => {
+  it('envía el token de la sesión, la clave del BFF, la IP y el User-Agent del navegador', async () => {
+    // Arrange
+    const headers = {
+      'x-forwarded-for': '203.0.113.9',
+      'user-agent': 'Navegador/1.0',
+      traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+      'x-request-id': 'peticion-123456',
+    };
+
+    // Act
+    await bff.call(PATH, { headers });
+
+    // Assert
+    const [seen] = bff.core;
+    expect(seen?.url).toBe(`${ADMIN_PATH}/categories/7`);
+    expect(seen?.headers).toMatchObject({
+      authorization: 'Bearer token-de-sesion',
+      'x-teko-bff-key': BFF_KEY,
+      'x-teko-client-ip': '203.0.113.9',
+      'user-agent': 'Navegador/1.0',
+      'x-request-id': 'peticion-123456',
+    });
+    expect(seen?.headers.traceparent).toMatch(
+      /^00-0af7651916cd43dd8448eb211c80319c-[0-9a-f]{16}-01$/,
+    );
+    expect(seen?.headers.cookie).toBeUndefined();
+    expect(bff.auth).toHaveLength(0);
+  });
+
+  it('con el token por vencer lo pide a auth-bff con la clave de servicio', async () => {
+    // Arrange
+    bff.signIn([READ], { expiresInMs: 1000 });
+
+    // Act
+    await bff.call(PATH);
+
+    // Assert
+    expect(bff.auth[0]).toMatchObject({ method: 'POST', body: { sid: SID } });
+    expect(bff.auth[0]?.headers['x-api-key']).toBe(SERVICE_KEY);
+    expect(bff.core[0]?.headers.authorization).toBe('Bearer token-nuevo');
+  });
+
+  it('ante TOKEN_EXPIRED refresca y reintenta una sola vez', async () => {
+    // Arrange
+    bff.onCore(() => fail(401, { errorCode: 'TOKEN_EXPIRED' }));
+
+    // Act
+    const res = await bff.call(PATH);
+
+    // Assert
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ code: 'TOKEN_EXPIRED' });
+    expect(bff.auth).toHaveLength(1);
+    expect(bff.core.map((seen) => seen.headers.authorization)).toEqual([
+      'Bearer token-de-sesion',
+      'Bearer token-nuevo',
+    ]);
+  });
+
+  it('el reintento exitoso devuelve el dato', async () => {
+    // Arrange
+    bff.onCore((seen) =>
+      seen.headers.authorization === 'Bearer token-nuevo'
+        ? ok({ id: 7 })
+        : fail(401, { errorCode: 'TOKEN_EXPIRED' }),
+    );
+
+    // Act
+    const res = await bff.call(PATH);
+
+    // Assert
+    expect(await res.json()).toEqual({ id: 7 });
+  });
+
+  it('no reintenta si auth-bff devuelve el mismo token', async () => {
+    // Arrange
+    bff.onCore(() => fail(401, { errorCode: 'TOKEN_EXPIRED' }));
+    bff.onAuth(() => ({ body: { accessToken: 'token-de-sesion' } }));
+
+    // Act
+    await bff.call(PATH);
+
+    // Assert
+    expect(bff.core).toHaveLength(1);
+  });
+
+  it.each([
+    [404, 401, 'TOKEN_EXPIRED'],
+    [500, 502, 'AUTH_REFRESH_FAILED'],
+  ])('si auth-bff responde %i el MFE recibe %i %s', async (authStatus, status, code) => {
+    // Arrange
+    bff.signIn([READ], { expiresInMs: 0 });
+    bff.onAuth(() => ({ status: authStatus, body: {} }));
+
+    // Act
+    const res = await bff.call(PATH);
+
+    // Assert
+    expect(res.status).toBe(status);
+    expect(await res.json()).toMatchObject({ code });
+    expect(bff.core).toHaveLength(0);
+  });
+});
+
+describe('errores del core como problem+json', () => {
+  it.each([
+    [400, {}, 400, 'BAD_REQUEST'],
+    [404, {}, 404, 'NOT_FOUND'],
+    [409, { errorCode: 'REFUND_NOT_PENDING' }, 409, 'REFUND_NOT_PENDING'],
+    [422, {}, 422, 'UNPROCESSABLE_ENTITY'],
+    [403, {}, 403, 'FORBIDDEN'],
+    [401, { errorCode: 'INVALID_TOKEN' }, 401, 'INVALID_TOKEN'],
+  ])('%i conserva el mensaje y lleva code', async (coreStatus, error, status, code) => {
+    // Arrange
+    bff.onCore(() => fail(coreStatus, error));
+
+    // Act
+    const res = await bff.call(PATH);
+
+    // Assert
+    expect(res.status).toBe(status);
+    expect(res.headers.get('content-type')).toContain('application/problem+json');
+    expect(await res.json()).toMatchObject({ status, code, detail: 'mensaje del core' });
+  });
+
+  it('publica los errores de campo sin el valor recibido', async () => {
+    // Arrange
+    const errors = [{ field: 'name', value: 'secreto', constraints: { isString: 'no es texto' } }];
+    bff.onCore(() => fail(400, { errors }));
+
+    // Act
+    const res = await bff.call(PATH);
+
+    // Assert
+    const problem = await res.text();
+    expect(JSON.parse(problem)).toMatchObject({ errors: ['name: no es texto'] });
+    expect(problem).not.toContain('secreto');
+  });
+
+  it('429 conserva Retry-After', async () => {
+    // Arrange
+    bff.onCore(() => ({ ...fail(429), headers: { 'retry-after': '30' } }));
+
+    // Act
+    const res = await bff.call(PATH);
+
+    // Assert
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('30');
+  });
+
+  it.each([
+    ['un 500 sin sobre', { status: 500, body: { statusCode: 500, message: 'stack interno' } }, 502],
+    ['un 503 cualquiera', fail(503, { message: 'detalle interno' }), 502],
+    ['una redirección', { status: 302, headers: { location: 'http://otro.test/' } }, 502],
+    ['un 200 sin sobre', { body: { otra: 'cosa' } }, 502],
+  ])('%s no filtra detalles', async (_name, reply, status) => {
+    // Arrange
+    bff.onCore(() => reply);
+
+    // Act
+    const res = await bff.call(PATH);
+
+    // Assert
+    expect(res.status).toBe(status);
+    expect(await res.text()).not.toContain('interno');
+  });
+
+  it('el proveedor de identidad caído sigue siendo 503', async () => {
+    // Arrange
+    bff.onCore(() => fail(503, { errorCode: 'AUTH_PROVIDER_UNAVAILABLE' }));
+
+    // Act
+    const res = await bff.call(PATH);
+
+    // Assert
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: 'AUTH_PROVIDER_UNAVAILABLE' });
+  });
+
+  it('un core que no responde a tiempo es 504', async () => {
+    // Arrange
+    bff.onCore(() => ({ ...ok({}), delayMs: 1000 }));
+
+    // Act
+    const res = await bff.call(PATH);
+
+    // Assert
+    expect(res.status).toBe(504);
+    expect(await res.json()).toMatchObject({ code: 'UPSTREAM_TIMEOUT' });
+  });
+});
+
+describe('controles de entrada', () => {
+  it('health es público', async () => {
+    expect((await bff.call('/core/v1/health', {}, '')).status).toBe(200);
+  });
+
+  it('sin sesión es 401 y no llega al core', async () => {
+    // Act
+    const res = await bff.call(PATH, {}, '');
+
+    // Assert
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ code: 'UNAUTHENTICATED' });
+    expect(bff.core).toHaveLength(0);
+  });
+
+  it('una ruta no declarada es 404 y el JSON mal formado 400', async () => {
+    // Arrange
+    bff.signIn(['teko:categories.create']);
+
+    // Act
+    const missing = await bff.call('/catalogs/v1/users');
+    const broken = await bff.call('/catalogs/v1/categories', { method: 'POST', body: '{' });
+
+    // Assert
+    expect([missing.status, broken.status]).toEqual([404, 400]);
+    expect(bff.core).toHaveLength(0);
+  });
+
+  it('las respuestas no se guardan en caché', async () => {
+    expect((await bff.call(PATH)).headers.get('cache-control')).toBe('no-store');
+  });
+});

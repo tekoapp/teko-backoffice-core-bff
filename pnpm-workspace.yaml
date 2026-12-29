@@ -1,5 +1,7 @@
 allowBuilds:
   '@swc/core': true
+  # Telemetría de instalación de swagger-ui: no se ejecuta.
+  '@scarf/scarf': false
 # Edad mínima de 7 días para dependencias; solo se exceptúan los paquetes propios.
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
