@@ -54,3 +54,7 @@ Verificación: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test &&
 
 Secreto opcional `GH_TOKEN`: sin él el release no commitea `CHANGELOG.md`/`package.json` (avisa y sigue).
 No instala nada de GitHub Packages.
+
+Con el plan Free de GitHub, las variables y los secretos de organización no llegan a repos privados. Al pasar este
+repo a privado, para volver a encender el CI hay que cargar en el propio repo `ACTIONS_ON_PRIVATE=true` y `GH_TOKEN` si se usa (o
+subir de plan). El apagado por defecto no depende de esa carga.
