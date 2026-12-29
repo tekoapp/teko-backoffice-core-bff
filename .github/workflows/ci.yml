@@ -55,6 +55,8 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+      - name: OpenAPI al día
+        run: pnpm openapi:check
       - uses: actions/upload-artifact@v7
         if: always()
         with:

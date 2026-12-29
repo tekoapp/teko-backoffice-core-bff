@@ -3,22 +3,70 @@
 BFF **compartido** por los micro frontends del backoffice de TekoApp. Usa la sesión que crea auth-bff (cookie `tkb_sid`,
 Redis) y habla con el core (TekoApp-Backend, rutas `/admin/*`) con el access token de guardian. No tiene base de datos.
 
-Hoy es la base de configuración: expone `GET /api/core/v1/health` y una allowlist de proxy vacía. No hay lógica de negocio.
+## API
 
-## Estructura prevista
+Cada dominio se monta en `/api/<dominio>/v1` y publica su contrato en `openapi/<dominio>.openapi.json`, generado desde
+los DTOs (`pnpm openapi`; el job `verify` falla si quedó desactualizado). `GET /api/core/v1/health` es la única ruta
+pública.
+
+| Dominio      | Rutas                                                                                                        | Permiso                                           |
+| ------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `operations` | `GET panel/dashboard`                                                                                        | `teko:dashboard.read`                             |
+| `operations` | `GET panel/payments-summary`, `GET panel/payments-trends`                                                    | `teko:payments-audit.read`                        |
+| `operations` | `GET panel/counters`                                                                                         | sesión; cada contador exige el permiso de su cola |
+| `finance`    | `GET refund-requests`, `GET refund-requests/:referenceId`, `POST …/approve`, `POST …/reject`                 | `teko:payments-refund.manage`                     |
+| `finance`    | `GET payments/:referenceId`                                                                                  | `teko:payments-audit.read`                        |
+| `catalogs`   | `GET categories`, `GET categories/:id`                                                                       | `teko:categories.read`                            |
+| `catalogs`   | `POST categories`                                                                                            | `teko:categories.create`                          |
+| `catalogs`   | `PATCH categories/:id`, `PATCH categories/:id/status` (`{status}`), `PATCH categories/:id/toggle-visibility` | `teko:categories.update`                          |
+| `catalogs`   | `DELETE categories/:id`                                                                                      | `teko:categories.delete`                          |
+
+`platform:admin` alcanza para todo. El core vuelve a autorizar con el token.
+
+### Contrato hacia los MFE
+
+- Éxito: el dato sin sobre. Listados: `{ data, total, page, pageSize, totalPages }`.
+- Query: `page` (desde 1), `size` (máximo 100) y, donde se declare, `sort=campo|-campo`. Un parámetro o campo no
+  declarado responde 400. `categories` solo pagina (el core no ordena ni busca ese listado).
+- Errores: `application/problem+json` con `{ type, title, status, detail, code, errors? }`.
+  - `UNAUTHENTICATED` (sin sesión), `TOKEN_EXPIRED` o `INVALID_TOKEN` (401); `VALIDATION_ERROR` (400).
+  - `TOO_MANY_REQUESTS` (429 del limitador del BFF, con `Retry-After`; el cupo es en memoria, por réplica).
+  - 400, 403, 404, 409 y 422 del core conservan su mensaje; 429 conserva `Retry-After`.
+  - Fallos del core: 502, 503 (`AUTH_PROVIDER_UNAVAILABLE`) o 504 (`UPSTREAM_TIMEOUT`), sin detalles.
+  - Refresh de la sesión: 401 `UNAUTHENTICATED` si ya no hay sesión; 503 `IDP_UNAVAILABLE` si el proveedor de
+    identidad no responde; `AUTH_REFRESH_FAILED` con 503 si auth-bff no responde y 502 en cualquier otro caso.
+- Las mutaciones exigen `X-CSRF-Token` y quedan registradas (actor, acción, id y resultado, sin cuerpo).
+
+## Estructura
 
 ```
 src/
-  common/          transversal, extraíble como @tekoapp/teko-backoffice-bff-common: cliente al core,
-                   adaptadores (sobre, paginación, query), errores RFC 9457, guard de permiso, auditoría
-  api/<dominio>/   capa HTTP que ve el MFE: controllers, DTOs y permisos
+  common/             transversal, extraíble como @tekoapp/teko-backoffice-bff-common: cliente al core,
+                      paginación, errores RFC 9457, guards, auditoría y decoradores OpenAPI
+  api/<dominio>/      capa HTTP que ve el MFE: controllers, DTOs y permisos
   modules/<dominio>/  integración con el core: services, mappers y tipos
-openapi/<dominio>.openapi.json   contrato publicado por dominio
+  domains.ts          dominios montados
+openapi/              contrato publicado por dominio
 ```
 
-Dominio = grupo consumidor (`operations`, `finance`, `catalogs`), cada uno montado en `/api/<dominio>/v1/*`. Un dominio
-no importa de otro, solo de `common`. Para partirlo en un BFF por MFE se mueven `api/<d>` y `modules/<d>` a un repo nuevo
-y se apunta `/api/<d>` a ese BFF; los MFE no cambian.
+Un dominio no importa de otro, solo de `common` (lo verifica `test/architecture.test.ts`). Para partirlo en un BFF por
+MFE se mueven `api/<d>` y `modules/<d>` a un repo nuevo y se apunta `/api/<d>` a ese BFF; los MFE no cambian.
+
+## Variables
+
+`.env.template` tiene los valores de desarrollo. Propias de este BFF:
+
+| Variable                  | Uso                                                                       | Sin definir |
+| ------------------------- | ------------------------------------------------------------------------- | ----------- |
+| `PROXY_UPSTREAM_URL`      | origen del core                                                           | no arranca  |
+| `PROXY_AUTH_BFF_URL`      | endpoint de auth-bff que entrega el token de la sesión                    | no arranca  |
+| `PROXY_AUTH_BFF_API_KEY`  | clave de servicio ante auth-bff                                           | no arranca  |
+| `BACKEND_BFF_FORWARD_KEY` | habilita enviar la IP del navegador al core (`X-Teko-Client-Ip`)          | no se envía |
+| `CORE_TIMEOUT_MS`         | tiempo máximo por llamada al core                                         | `10000`     |
+| `RATE_LIMIT_TTL_SECONDS`  | ventana del limitador del BFF                                             | `60`        |
+| `RATE_LIMIT_READ_MAX`     | lecturas por sesión (sin sesión, por IP) en la ventana                    | `300`       |
+| `RATE_LIMIT_MUTATION_MAX` | mutaciones por sesión en la ventana                                       | `60`        |
+| `TRUST_PROXY`             | `false`, cantidad de saltos (`true` = 1) o lista de redes delante del BFF | `false`     |
 
 ## Puertos
 
@@ -39,7 +87,7 @@ cp .env.template .env    # completar PROXY_AUTH_BFF_API_KEY
 pnpm build && pnpm start
 ```
 
-Verificación: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build`.
+Verificación: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm openapi:check`.
 
 ## GitHub Actions
 

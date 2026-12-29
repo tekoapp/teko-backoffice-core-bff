@@ -1,3 +1,0 @@
-# Allowlist del proxy hacia el core (lo no declarado responde 404). Todavía vacía: las rutas del backoffice se sirven por
-# dominio (`/api/<dominio>/v1`) desde código propio (ver README, "Estructura prevista").
-routes: []
