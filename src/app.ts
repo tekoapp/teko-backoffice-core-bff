@@ -27,9 +27,10 @@ export async function createApp(options: CreateAppOptions = {}): Promise<NestExp
   const { quiet, logger, adapter = 'express', ...moduleOptions } = options;
   if (adapter !== 'express') throw new Error(`Adaptador no soportado: ${String(adapter)}`);
   const prefix = moduleOptions.prefix ?? GLOBAL_PREFIX;
+  const nestLogger = quiet ? false : logger;
   const app = await NestFactory.create<NestExpressApplication>(
     AppModule.forRoot({ ...moduleOptions, prefix }),
-    { ...(quiet ? { logger: false } : logger ? { logger } : {}), bodyParser: false },
+    { ...(nestLogger === undefined ? {} : { logger: nestLogger }), bodyParser: false },
   );
   app.disable('x-powered-by');
   if (loadConfig(moduleOptions.env).trustProxy) app.set('trust proxy', true);
