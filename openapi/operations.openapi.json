@@ -1,0 +1,502 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/panel/dashboard": {
+      "get": {
+        "operationId": "PanelController_dashboard",
+        "parameters": [
+          {
+            "name": "timeRange",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DAY",
+                "WEEK",
+                "MONTH",
+                "QUARTER",
+                "YEAR"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ]
+      }
+    },
+    "/panel/payments-summary": {
+      "get": {
+        "operationId": "PanelController_paymentsSummary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentsSummaryDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ]
+      }
+    },
+    "/panel/payments-trends": {
+      "get": {
+        "operationId": "PanelController_paymentsTrends",
+        "parameters": [
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 365,
+              "default": 30,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentsTrendsDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ]
+      }
+    },
+    "/panel/counters": {
+      "get": {
+        "operationId": "PanelController_counters",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueCountersDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "TekoApp Backoffice: operations",
+    "description": "",
+    "version": "1",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [
+    {
+      "url": "/api/operations/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "tkb_sid"
+      }
+    },
+    "schemas": {
+      "ProblemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "example": "about:blank"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string",
+            "example": "CONFLICT"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "instance": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ]
+      },
+      "UserStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "new": {
+            "type": "number"
+          },
+          "active": {
+            "type": "number"
+          },
+          "growth": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "new",
+          "active",
+          "growth"
+        ]
+      },
+      "ProfessionalStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "new": {
+            "type": "number"
+          },
+          "verified": {
+            "type": "number"
+          },
+          "growth": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "new",
+          "verified",
+          "growth"
+        ]
+      },
+      "ServiceStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "active": {
+            "type": "number"
+          },
+          "completed": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "growth": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "completed",
+          "pending",
+          "growth"
+        ]
+      },
+      "RevenueStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "period": {
+            "type": "number"
+          },
+          "average": {
+            "type": "number"
+          },
+          "growth": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "period",
+          "average",
+          "growth"
+        ]
+      },
+      "RatingStatsDto": {
+        "type": "object",
+        "properties": {
+          "average": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "period": {
+            "type": "number"
+          },
+          "distribution": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "average",
+          "total",
+          "period",
+          "distribution"
+        ]
+      },
+      "DateRangeDto": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate"
+        ]
+      },
+      "DashboardDto": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "$ref": "#/components/schemas/UserStatsDto"
+          },
+          "professionals": {
+            "$ref": "#/components/schemas/ProfessionalStatsDto"
+          },
+          "services": {
+            "$ref": "#/components/schemas/ServiceStatsDto"
+          },
+          "revenue": {
+            "$ref": "#/components/schemas/RevenueStatsDto"
+          },
+          "ratings": {
+            "$ref": "#/components/schemas/RatingStatsDto"
+          },
+          "period": {
+            "$ref": "#/components/schemas/DateRangeDto"
+          }
+        },
+        "required": [
+          "users",
+          "professionals",
+          "services",
+          "revenue",
+          "ratings",
+          "period"
+        ]
+      },
+      "PaymentsSummaryDto": {
+        "type": "object",
+        "properties": {
+          "totalPayments": {
+            "type": "number"
+          },
+          "successfulPayments": {
+            "type": "number"
+          },
+          "failedPayments": {
+            "type": "number"
+          },
+          "pendingPayments": {
+            "type": "number"
+          },
+          "totalAmount": {
+            "type": "number"
+          },
+          "successRate": {
+            "type": "number"
+          },
+          "averageAmount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalPayments",
+          "successfulPayments",
+          "failedPayments",
+          "pendingPayments",
+          "totalAmount",
+          "successRate",
+          "averageAmount"
+        ]
+      },
+      "PaymentTrendDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "count",
+          "amount"
+        ]
+      },
+      "PaymentsTrendsDto": {
+        "type": "object",
+        "properties": {
+          "trends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentTrendDto"
+            }
+          },
+          "days": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "trends",
+          "days"
+        ]
+      },
+      "QueueCountersDto": {
+        "type": "object",
+        "properties": {
+          "refundRequestsPending": {
+            "type": "integer"
+          },
+          "disputesOpen": {
+            "type": "integer"
+          },
+          "manualRefundsPending": {
+            "type": "integer"
+          },
+          "documentsPending": {
+            "type": "integer"
+          },
+          "portfolioPending": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}
