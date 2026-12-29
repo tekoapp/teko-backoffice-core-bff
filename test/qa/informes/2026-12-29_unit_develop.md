@@ -53,3 +53,15 @@ Totales: 9 pasaron, 0 fallaron, de 9 (2 archivos).
 Cambio verificado: se elimina la advertencia de lint, se agregan commitlint y husky y se corrige la documentación.
 
 Veredicto: APROBADO.
+
+## Cuarta corrida: nombres en inglés
+
+Rama / commit: develop / da041e4. Windows 11, Node 24.24.0, pnpm 12.29.0, sin Docker.
+
+Cambio verificado: módulos, rutas, paquetes e identificadores pasan a inglés.
+
+typecheck, lint (0 errores, 0 advertencias), format check, build y verify:forbidden en verde.
+
+Totales: 9 pasaron, 0 fallaron, de 9 (2 archivos). En la primera ejecución en frío un caso excedió los 5 s de timeout; las dos siguientes pasaron completas.
+
+Veredicto: APROBADO.
