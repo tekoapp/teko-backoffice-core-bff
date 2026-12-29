@@ -41,3 +41,15 @@ install --frozen-lockfile desde limpio en verde; typecheck, format check y build
 Totales: 9 pasaron, 0 fallaron, de 9 (2 archivos). Lint: 0 errores, 1 advertencia.
 
 Veredicto: APROBADO CON OBSERVACIONES. Siguen abiertas las observaciones de la primera corrida.
+
+## Tercera corrida: segunda revisión
+
+Rama / commit: develop / f368279. Windows 11, Node 24.24.0, pnpm 12.29.0, sin Docker.
+
+Clon limpio con `--frozen-lockfile`: typecheck, lint (0 errores, 0 advertencias), format check, build, `verify:forbidden` y `pnpm audit` (nivel alto) en verde.
+
+Totales: 9 pasaron, 0 fallaron, de 9 (2 archivos).
+
+Cambio verificado: se elimina la advertencia de lint, se agregan commitlint y husky y se corrige la documentación.
+
+Veredicto: APROBADO.
