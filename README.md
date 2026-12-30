@@ -91,14 +91,15 @@ Verificación: `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test &&
 
 ## GitHub Actions
 
-| Variable                                                                 | Apaga (con `false`)                               | Sin definir              |
-| ------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------ |
-| `ACTIONS_ENABLED`                                                        | todos los jobs                                    | encendido                |
-| `ACTIONS_ON_PRIVATE`                                                     | (con `true` permite correr si el repo es privado) | en privado no corre nada |
-| `SECURITY_SCAN_ENABLED`                                                  | gitleaks, Trivy, jscpd, CodeQL, dependency-review | encendido                |
-| `DOCKER_ENABLED`                                                         | build y escaneo de imagen (no se publica)         | encendido                |
-| `RELEASE_ENABLED`                                                        | release (tag y GitHub Release)                    | encendido                |
-| `SECURITY_CODEQL`, `SECURITY_DEPENDENCY_REVIEW`, `SECURITY_SARIF_UPLOAD` | con `true` los activa en privado                  | solo en público          |
+| Variable                                                                 | Apaga (con `false`)                                       | Sin definir              |
+| ------------------------------------------------------------------------ | --------------------------------------------------------- | ------------------------ |
+| `ACTIONS_ENABLED`                                                        | todos los jobs                                            | encendido                |
+| `ACTIONS_ON_PRIVATE`                                                     | (con `true` permite correr si el repo es privado)         | en privado no corre nada |
+| `SECURITY_SCAN_ENABLED`                                                  | gitleaks, Trivy, jscpd, CodeQL, dependency-review         | encendido                |
+| `DOCKER_ENABLED`                                                         | build y escaneo de imagen (el release la publica en ghcr) | encendido                |
+| `IMAGE_PUBLISH_ENABLED`                                                  | publicación de la imagen en ghcr desde el release         | encendido                |
+| `RELEASE_ENABLED`                                                        | release (tag y GitHub Release)                            | encendido                |
+| `SECURITY_CODEQL`, `SECURITY_DEPENDENCY_REVIEW`, `SECURITY_SARIF_UPLOAD` | con `true` los activa en privado                          | solo en público          |
 
 Secreto opcional `GH_TOKEN`: sin él el release no commitea `CHANGELOG.md`/`package.json` (avisa y sigue).
 No instala nada de GitHub Packages.
