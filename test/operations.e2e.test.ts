@@ -141,7 +141,7 @@ describe('contadores de colas', () => {
 
   it.each([
     { authStatus: 500, authCode: 'INTERNAL_ERROR', status: 502 },
-    { authStatus: 401, authCode: 'INVALID_API_KEY', status: 502 },
+    { authStatus: 401, authCode: 'INVALID_SERVICE_TOKEN', status: 502 },
     { authStatus: 503, authCode: 'IDP_UNAVAILABLE', status: 503 },
   ])('si el refresh falla con $authCode responde $status, no un panel vacío', async (failure) => {
     // Arrange

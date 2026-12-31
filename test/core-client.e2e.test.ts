@@ -1,14 +1,24 @@
 import { Logger } from '@nestjs/common';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_PATH,
-  BFF_KEY,
+  CLIENT_ID,
+  CLIENT_SECRET,
+  exchanged,
   fail,
   type Harness,
+  IP_CLIENT_ID,
+  IP_CLIENT_SECRET,
+  IP_FORWARD_ENV,
+  IP_TOKEN,
+  issueToken,
   ok,
-  SERVICE_KEY,
+  SERVICE_CLIENT_ID,
+  SERVICE_CLIENT_SECRET,
+  SERVICE_TOKEN,
   SID,
   startHarness,
+  tokenReply,
 } from './support/harness.js';
 
 const PATH = '/catalogs/v1/categories/7';
@@ -16,17 +26,15 @@ const READ = 'teko:categories.read';
 
 let bff: Harness;
 
-beforeAll(async () => {
+// Un BFF por test: las cachés de tokens viven en la instancia.
+beforeEach(async () => {
   bff = await startHarness({ CORE_TIMEOUT_MS: '300' });
-});
-afterAll(() => bff.close());
-beforeEach(() => {
-  bff.reset();
   bff.signIn([READ]);
 });
+afterEach(() => bff.close());
 
 describe('identidad hacia el core', () => {
-  it('envía el token de la sesión, la clave del BFF, la IP y el User-Agent del navegador', async () => {
+  it('envía el token canjeado de la sesión y el User-Agent del navegador', async () => {
     // Arrange
     const headers = {
       'x-forwarded-for': '203.0.113.9',
@@ -42,9 +50,7 @@ describe('identidad hacia el core', () => {
     const [seen] = bff.core;
     expect(seen?.url).toBe(`${ADMIN_PATH}/categories/7`);
     expect(seen?.headers).toMatchObject({
-      authorization: 'Bearer token-de-sesion',
-      'x-teko-bff-key': BFF_KEY,
-      'x-teko-client-ip': '203.0.113.9',
+      authorization: `Bearer ${exchanged('token-de-sesion')}`,
       'user-agent': 'Navegador/1.0',
       'x-request-id': 'peticion-123456',
     });
@@ -52,10 +58,39 @@ describe('identidad hacia el core', () => {
       /^00-0af7651916cd43dd8448eb211c80319c-[0-9a-f]{16}-01$/,
     );
     expect(seen?.headers.cookie).toBeUndefined();
+    // Sin el tercer cliente configurado no se reenvía la IP.
+    expect(seen?.headers['x-teko-client-ip']).toBeUndefined();
+    expect(seen?.headers['x-teko-client-token']).toBeUndefined();
     expect(bff.auth).toHaveLength(0);
   });
 
-  it('con el token por vencer lo pide a auth-bff con la clave de servicio', async () => {
+  it('canjea el token de la sesión (RFC 8693) con su propio cliente y sin ampliar scopes', async () => {
+    // Act
+    await bff.call(PATH);
+
+    // Assert
+    expect(bff.idp).toHaveLength(1);
+    expect(bff.idp[0]?.body).toEqual({
+      grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      subject_token: 'token-de-sesion',
+      subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+      requested_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+    });
+    const basic = Buffer.from([CLIENT_ID, CLIENT_SECRET].join(':')).toString('base64');
+    expect(bff.idp[0]?.headers.authorization).toBe(`Basic ${basic}`);
+  });
+
+  it('reutiliza el token canjeado mientras siga vigente', async () => {
+    // Act
+    await bff.call(PATH);
+    await bff.call(PATH);
+
+    // Assert
+    expect(bff.idp).toHaveLength(1);
+    expect(bff.core).toHaveLength(2);
+  });
+
+  it('con el token por vencer lo pide a auth-bff con su token de servicio', async () => {
     // Arrange
     bff.signIn([READ], { expiresInMs: 1000 });
 
@@ -63,9 +98,83 @@ describe('identidad hacia el core', () => {
     await bff.call(PATH);
 
     // Assert
-    expect(bff.auth[0]).toMatchObject({ method: 'POST', body: { sid: SID } });
-    expect(bff.auth[0]?.headers['x-api-key']).toBe(SERVICE_KEY);
-    expect(bff.core[0]?.headers.authorization).toBe('Bearer token-nuevo');
+    expect(bff.idp[0]?.body).toEqual({
+      grant_type: 'client_credentials',
+      scope: 'auth-bff:session.refresh',
+      audience: 'urn:teko-backoffice:auth-bff',
+    });
+    const own = Buffer.from([SERVICE_CLIENT_ID, SERVICE_CLIENT_SECRET].join(':')).toString(
+      'base64',
+    );
+    expect(bff.idp[0]?.headers.authorization).toBe(`Basic ${own}`);
+    expect(bff.auth[0]).toMatchObject({ method: 'POST', body: { sid: SID, userId: 'u1' } });
+    expect(bff.auth[0]?.headers.authorization).toBe(`Bearer ${SERVICE_TOKEN}`);
+    expect(bff.auth[0]?.headers['x-api-key']).toBeUndefined();
+    expect(bff.core[0]?.headers.authorization).toBe(`Bearer ${exchanged('token-nuevo')}`);
+  });
+
+  it('pide un solo token de servicio para varios refrescos', async () => {
+    // Arrange
+    bff.signIn([READ], { expiresInMs: 1000 });
+
+    // Act
+    await Promise.all([bff.call(PATH), bff.call(PATH)]);
+    await bff.call(PATH);
+
+    // Assert
+    const grants = bff.idp.map((seen) => (seen.body as Record<string, string>)['grant_type']);
+    expect(grants.filter((grant) => grant === 'client_credentials')).toHaveLength(1);
+  });
+
+  it.each([
+    [400, { error: 'invalid_grant' }],
+    [401, { error: 'invalid_client' }],
+    [500, {}],
+    [200, { token_type: 'Bearer' }],
+  ])(
+    'si guardian rechaza el canje (%i) es 502 sin llamar al core ni registrar secretos',
+    async (status, body) => {
+      // Arrange
+      bff.onIdp(() => ({ status, body }));
+      const log = vi.spyOn(Logger.prototype, 'error');
+
+      // Act
+      const res = await bff.call(PATH);
+
+      // Assert
+      expect(res.status).toBe(502);
+      expect(await res.json()).toMatchObject({ code: 'AUTH_REFRESH_FAILED' });
+      const logged = JSON.stringify(log.mock.calls);
+      expect(logged).not.toContain(CLIENT_SECRET);
+      expect(logged).not.toContain('token-de-sesion');
+      expect(bff.core).toHaveLength(0);
+      log.mockRestore();
+    },
+  );
+
+  it('si el endpoint de tokens no responde es 503 IDP_UNAVAILABLE', async () => {
+    // Arrange
+    const offline = await startHarness({ M2M_TOKEN_URL: 'http://127.0.0.1:1/oauth2/token' });
+    offline.signIn([READ]);
+
+    // Act
+    const res = await offline.call(PATH);
+    await offline.close();
+
+    // Assert
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: 'IDP_UNAVAILABLE' });
+  });
+
+  it('solo envía al core lo que devuelve el canje', async () => {
+    // Arrange
+    bff.onIdp(() => tokenReply('solo-el-canjeado'));
+
+    // Act
+    await bff.call(PATH);
+
+    // Assert
+    expect(bff.core[0]?.headers.authorization).toBe('Bearer solo-el-canjeado');
   });
 
   it('ante TOKEN_EXPIRED refresca y reintenta una sola vez', async () => {
@@ -80,15 +189,15 @@ describe('identidad hacia el core', () => {
     expect(await res.json()).toMatchObject({ code: 'TOKEN_EXPIRED' });
     expect(bff.auth).toHaveLength(1);
     expect(bff.core.map((seen) => seen.headers.authorization)).toEqual([
-      'Bearer token-de-sesion',
-      'Bearer token-nuevo',
+      `Bearer ${exchanged('token-de-sesion')}`,
+      `Bearer ${exchanged('token-nuevo')}`,
     ]);
   });
 
   it('el reintento exitoso devuelve el dato', async () => {
     // Arrange
     bff.onCore((seen) =>
-      seen.headers.authorization === 'Bearer token-nuevo'
+      seen.headers.authorization === `Bearer ${exchanged('token-nuevo')}`
         ? ok({ id: 7 })
         : fail(401, { errorCode: 'TOKEN_EXPIRED' }),
     );
@@ -132,7 +241,8 @@ describe('identidad hacia el core', () => {
 
   // Un fallo de configuración no puede disfrazarse de sesión vencida: el shell entraría en bucle de login.
   it.each([
-    [401, { code: 'INVALID_API_KEY' }],
+    [401, { code: 'INVALID_SERVICE_TOKEN' }],
+    [403, { code: 'SERVICE_FORBIDDEN' }],
     [401, { detail: 'Sesión inexistente o expirada' }],
     [403, { code: 'SESSION_NOT_FOUND' }],
     [400, { code: 'SESSION_WITHOUT_IDP_TOKEN' }],
@@ -157,7 +267,7 @@ describe('identidad hacia el core', () => {
       expect(await res.json()).toMatchObject({ code: 'AUTH_REFRESH_FAILED' });
       const logged = JSON.stringify(log.mock.calls);
       expect(logged).toContain(`(${String(status)}`);
-      expect(logged).not.toContain(SERVICE_KEY);
+      expect(logged).not.toContain(SERVICE_TOKEN);
       expect(logged).not.toContain(SID);
       expect(bff.core).toHaveLength(0);
       log.mockRestore();
@@ -190,6 +300,78 @@ describe('identidad hacia el core', () => {
     // Assert
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ code: 'AUTH_REFRESH_FAILED' });
+  });
+});
+
+describe('IP del navegador hacia el core', () => {
+  const IP = { 'x-forwarded-for': '203.0.113.9' };
+  let forwarding: Harness;
+
+  beforeEach(async () => {
+    forwarding = await startHarness(IP_FORWARD_ENV);
+    forwarding.signIn([READ]);
+  });
+  afterEach(() => forwarding.close());
+
+  const ipGrants = () =>
+    forwarding.idp.filter(
+      (seen) => (seen.body as Record<string, string>)['scope'] === 'tekoapp:ip.forward',
+    );
+
+  it('la envía con un token propio en X-Teko-Client-Token, sin tocar Authorization', async () => {
+    // Act
+    await forwarding.call(PATH, { headers: IP });
+
+    // Assert
+    expect(forwarding.core[0]?.headers).toMatchObject({
+      authorization: `Bearer ${exchanged('token-de-sesion')}`,
+      'x-teko-client-ip': '203.0.113.9',
+      'x-teko-client-token': IP_TOKEN,
+    });
+    expect(forwarding.core[0]?.headers['x-teko-bff-key']).toBeUndefined();
+    expect(ipGrants()[0]?.body).toEqual({
+      grant_type: 'client_credentials',
+      scope: 'tekoapp:ip.forward',
+      audience: 'urn:tekoapp:api',
+    });
+    const basic = Buffer.from([IP_CLIENT_ID, IP_CLIENT_SECRET].join(':')).toString('base64');
+    expect(ipGrants()[0]?.headers.authorization).toBe(`Basic ${basic}`);
+  });
+
+  it('pide un solo token para varias llamadas, también simultáneas', async () => {
+    // Act
+    await Promise.all([forwarding.call(PATH), forwarding.call(PATH)]);
+    await forwarding.call(PATH);
+
+    // Assert
+    expect(ipGrants()).toHaveLength(1);
+    expect(forwarding.core).toHaveLength(3);
+  });
+
+  it('sin token responde igual, no envía la IP, avisa y no insiste enseguida', async () => {
+    // Arrange
+    forwarding.onIdp((seen) =>
+      (seen.body as Record<string, string>)['scope'] === 'tekoapp:ip.forward'
+        ? { status: 401, body: { error: 'invalid_client' } }
+        : issueToken(seen),
+    );
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+
+    // Act
+    const first = await forwarding.call(PATH, { headers: IP });
+    await forwarding.call(PATH, { headers: IP });
+
+    // Assert
+    expect(first.status).toBe(200);
+    for (const seen of forwarding.core) {
+      expect(seen.headers['x-teko-client-ip']).toBeUndefined();
+      expect(seen.headers['x-teko-client-token']).toBeUndefined();
+    }
+    expect(ipGrants()).toHaveLength(1);
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).toContain('sin reenviar la IP');
+    expect(logged).not.toContain(IP_CLIENT_SECRET);
+    warn.mockRestore();
   });
 });
 

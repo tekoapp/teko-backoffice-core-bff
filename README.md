@@ -1,7 +1,7 @@
 # teko-backoffice-core-bff
 
 BFF **compartido** por los micro frontends del backoffice de TekoApp. Usa la sesión que crea auth-bff (cookie `tkb_sid`,
-Redis) y habla con el core (TekoApp-Backend, rutas `/admin/*`) con el access token de guardian. No tiene base de datos.
+Redis) y habla con el core (TekoApp-Backend, rutas `/admin/*`) con un token de guardian canjeado en nombre del usuario (ver "Identidad de servicio"). No tiene base de datos.
 
 ## API
 
@@ -37,6 +37,32 @@ pública.
     identidad no responde; `AUTH_REFRESH_FAILED` con 503 si auth-bff no responde y 502 en cualquier otro caso.
 - Las mutaciones exigen `X-CSRF-Token` y quedan registradas (actor, acción, id y resultado, sin cuerpo).
 
+## Identidad de servicio
+
+Todo sale con la identidad de este BFF en guardian; no hay claves de servicio. Son clientes confidenciales, uno por destino:
+
+| Cliente                             | Grant              | Audiencias                     | Scopes                     |
+| ----------------------------------- | ------------------ | ------------------------------ | -------------------------- |
+| `teko-backoffice-core-bff`          | token exchange     | `urn:tekoapp:admin`, el issuer | `openid profile email`     |
+| `teko-backoffice-core-bff-internal` | client_credentials | `urn:teko-backoffice:auth-bff` | `auth-bff:session.refresh` |
+| `teko-backoffice-core-bff-api`      | client_credentials | `urn:tekoapp:api`              | `tekoapp:ip.forward`       |
+
+- **Hacia el core (`/admin/*`)**: token exchange (RFC 8693). El access token del usuario se canjea por uno que conserva
+  `sub`, `tid`, `acr`, `sid` y sus permisos, y agrega `act.sub` = cliente del canje (también en `client_id`). El core
+  nunca recibe el token original.
+- El canje **no pide `audience`**: sale con las del cliente. El issuer tiene que estar entre ellas para que el core pueda
+  leer correo y nombre del staff en `/userinfo`.
+- **Hacia auth-bff**: `client_credentials`; el pedido lleva `sid` y el `userId` de la sesión. Este BFF no administra
+  usuarios ni roles.
+
+- **IP del navegador**: con el tercer cliente, cada llamada al core lleva `X-Teko-Client-Ip` y su token en
+  `X-Teko-Client-Token` (`Authorization` sigue llevando el del usuario). Su `client_id` tiene que estar en
+  `TRUSTED_CLIENT_IDS` del core, con `GUARDIAN_TENANT_ID`. Si el token no se consigue, la petición sigue sin la IP,
+  se avisa en el log y no se reintenta por 30 s.
+
+Los tokens se cachean en memoria con una sola renovación en vuelo (`createUpstreamAuth` de bff-kit). Si guardian no
+responde: 503 `IDP_UNAVAILABLE`; si rechaza el canje o el cliente: 502 `AUTH_REFRESH_FAILED`.
+
 ## Estructura
 
 ```
@@ -56,17 +82,24 @@ MFE se mueven `api/<d>` y `modules/<d>` a un repo nuevo y se apunta `/api/<d>` a
 
 `.env.template` tiene los valores de desarrollo. Propias de este BFF:
 
-| Variable                  | Uso                                                                       | Sin definir |
-| ------------------------- | ------------------------------------------------------------------------- | ----------- |
-| `PROXY_UPSTREAM_URL`      | origen del core                                                           | no arranca  |
-| `PROXY_AUTH_BFF_URL`      | endpoint de auth-bff que entrega el token de la sesión                    | no arranca  |
-| `PROXY_AUTH_BFF_API_KEY`  | clave de servicio ante auth-bff                                           | no arranca  |
-| `BACKEND_BFF_FORWARD_KEY` | habilita enviar la IP del navegador al core (`X-Teko-Client-Ip`)          | no se envía |
-| `CORE_TIMEOUT_MS`         | tiempo máximo por llamada al core                                         | `10000`     |
-| `RATE_LIMIT_TTL_SECONDS`  | ventana del limitador del BFF                                             | `60`        |
-| `RATE_LIMIT_READ_MAX`     | lecturas por sesión (sin sesión, por IP) en la ventana                    | `300`       |
-| `RATE_LIMIT_MUTATION_MAX` | mutaciones por sesión en la ventana                                       | `60`        |
-| `TRUST_PROXY`             | `false`, cantidad de saltos (`true` = 1) o lista de redes delante del BFF | `false`     |
+| Variable                     | Uso                                                                       | Sin definir                    |
+| ---------------------------- | ------------------------------------------------------------------------- | ------------------------------ |
+| `PROXY_UPSTREAM_URL`         | origen del core                                                           | no arranca                     |
+| `PROXY_AUTH_BFF_URL`         | endpoint de auth-bff que entrega el token de la sesión                    | no arranca                     |
+| `M2M_TOKEN_URL`              | endpoint de tokens de guardian                                            | no arranca                     |
+| `M2M_CLIENT_ID`              | cliente de guardian del canje (`teko-backoffice-core-bff`)                | no arranca                     |
+| `M2M_CLIENT_SECRET`          | su secreto (admite `_FILE` y `_PREVIOUS` para rotar)                      | no arranca                     |
+| `AUTH_BFF_M2M_CLIENT_ID`     | cliente de la API interna (`…-core-bff-internal`)                         | no arranca                     |
+| `AUTH_BFF_M2M_CLIENT_SECRET` | su secreto (admite `_FILE` y `_PREVIOUS`)                                 | no arranca                     |
+| `M2M_AUDIENCE`               | dejar sin definir (ver "Identidad de servicio")                           | las del cliente                |
+| `AUTH_BFF_M2M_AUDIENCE`      | audiencia de la API interna de auth-bff                                   | `urn:teko-backoffice:auth-bff` |
+| `CORE_API_M2M_CLIENT_ID`     | cliente para reenviar la IP (`…-core-bff-api`)                            | no se reenvía la IP            |
+| `CORE_API_M2M_CLIENT_SECRET` | su secreto (admite `_FILE` y `_PREVIOUS`)                                 | no se reenvía la IP            |
+| `CORE_TIMEOUT_MS`            | tiempo máximo por llamada al core                                         | `10000`                        |
+| `RATE_LIMIT_TTL_SECONDS`     | ventana del limitador del BFF                                             | `60`                           |
+| `RATE_LIMIT_READ_MAX`        | lecturas por sesión (sin sesión, por IP) en la ventana                    | `300`                          |
+| `RATE_LIMIT_MUTATION_MAX`    | mutaciones por sesión en la ventana                                       | `60`                           |
+| `TRUST_PROXY`                | `false`, cantidad de saltos (`true` = 1) o lista de redes delante del BFF | `false`                        |
 
 ## Puertos
 
@@ -83,7 +116,7 @@ Requiere Node 24 (`.nvmrc`), pnpm 12.29.0 y el Redis de auth-bff (`docker compos
 
 ```bash
 pnpm install --frozen-lockfile
-cp .env.template .env    # completar PROXY_AUTH_BFF_API_KEY
+cp .env.template .env    # completar los dos clientes de guardian
 pnpm build && pnpm start
 ```
 

@@ -6,12 +6,18 @@ import { API_VERSION, GLOBAL_PREFIX } from './constants.js';
 import { DOMAINS } from './domains.js';
 
 /** Entorno ficticio: generar el contrato no abre conexiones ni usa claves reales. */
+const STUB = 'openapi';
+const STUB_URL = 'https://openapi.invalid';
 const ENV = {
   SESSION_STRATEGY: 'redis',
   REDIS_URL: 'redis://openapi.invalid:6379',
-  PROXY_UPSTREAM_URL: 'https://openapi.invalid',
-  PROXY_AUTH_BFF_URL: 'https://openapi.invalid',
-  PROXY_AUTH_BFF_API_KEY: 'openapi',
+  PROXY_UPSTREAM_URL: STUB_URL,
+  PROXY_AUTH_BFF_URL: STUB_URL,
+  M2M_TOKEN_URL: STUB_URL,
+  M2M_CLIENT_ID: STUB,
+  M2M_CLIENT_SECRET: STUB,
+  AUTH_BFF_M2M_CLIENT_ID: STUB,
+  AUTH_BFF_M2M_CLIENT_SECRET: STUB,
 };
 
 /** Un documento OpenAPI por dominio, con paths relativos a `/api/<dominio>/v1`. */

@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { BffProblem } from '../http/bff-problem.js';
+import { ClientIpForwarder } from './client-ip-forwarder.js';
 import type { RequestContext } from '../http/request-context.js';
 import { toProblem } from './core-error.js';
 import { CORE_ADMIN_PATH, type CoreConfig } from './core.config.js';
@@ -29,6 +30,7 @@ export class CoreClient {
   constructor(
     @Inject(CORE_CONFIG) private readonly config: CoreConfig,
     private readonly tokens: SessionTokenService,
+    private readonly clientIp: ClientIpForwarder,
   ) {}
 
   /** Devuelve el `data` del sobre del core; los errores salen como `BffProblem`. */
@@ -49,20 +51,21 @@ export class CoreClient {
     return unwrap(response) as T;
   }
 
-  private headers(context: RequestContext, token: string, hasBody: boolean): Headers {
+  private async headers(
+    context: RequestContext,
+    token: string,
+    hasBody: boolean,
+  ): Promise<Headers> {
     const headers = new Headers({
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
       traceparent: context.traceparent,
+      ...(await this.clientIp.headers(context)),
     });
     if (hasBody) headers.set('Content-Type', 'application/json');
     if (context.requestId) headers.set('X-Request-Id', context.requestId);
     if (context.userAgent) headers.set('User-Agent', context.userAgent);
     if (context.language) headers.set('Accept-Language', context.language);
-    if (this.config.bffForwardKey && context.clientIp) {
-      headers.set('X-Teko-Bff-Key', this.config.bffForwardKey);
-      headers.set('X-Teko-Client-Ip', context.clientIp);
-    }
     return headers;
   }
 
@@ -79,10 +82,11 @@ export class CoreClient {
     request: CoreRequest,
     token: string,
   ): Promise<CoreResponse> {
+    const headers = await this.headers(context, token, request.body !== undefined);
     try {
       const response = await fetch(this.url(request), {
         method: request.method ?? 'GET',
-        headers: this.headers(context, token, request.body !== undefined),
+        headers,
         ...(request.body ? { body: JSON.stringify(request.body) } : {}),
         redirect: 'manual',
         signal: AbortSignal.timeout(this.config.timeoutMs),

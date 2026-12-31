@@ -8,7 +8,13 @@ import { rateLimitFromEnv } from '../src/common/rate-limit/rate-limit.config.js'
 import { loadConfig } from '../src/config.js';
 
 const template = () => parseEnv(readFileSync('.env.template', 'utf8')) as Record<string, string>;
-const filled = () => ({ ...template(), PROXY_AUTH_BFF_API_KEY: 'clave-de-prueba' });
+const filled = () => ({
+  ...template(),
+  M2M_CLIENT_ID: 'cl_prueba',
+  M2M_CLIENT_SECRET: 'secreto-de-prueba',
+  AUTH_BFF_M2M_CLIENT_ID: 'cl_interno',
+  AUTH_BFF_M2M_CLIENT_SECRET: 'secreto-interno',
+});
 
 describe('configuración de desarrollo', () => {
   it('escucha en 3205 y apunta a auth-bff (3201) y al core (3100)', () => {
@@ -23,8 +29,21 @@ describe('configuración de desarrollo', () => {
     expect(config).toEqual({
       upstreamUrl: 'http://localhost:3100',
       authBffUrl: 'http://localhost:3201/api/auth/v1/internal/session/refresh',
-      authBffApiKey: 'clave-de-prueba',
-      bffForwardKey: undefined,
+      exchange: {
+        mode: 'token-exchange',
+        tokenUrl: 'http://localhost:8090/oauth2/token',
+        clientId: 'cl_prueba',
+        clientSecrets: ['secreto-de-prueba'],
+      },
+      authBffAuth: {
+        mode: 'client-credentials',
+        tokenUrl: 'http://localhost:8090/oauth2/token',
+        clientId: 'cl_interno',
+        clientSecrets: ['secreto-interno'],
+        audience: 'urn:teko-backoffice:auth-bff',
+        scope: 'auth-bff:session.refresh',
+      },
+      coreApiAuth: undefined,
       timeoutMs: 10_000,
     });
   });
@@ -34,11 +53,60 @@ describe('configuración de desarrollo', () => {
     ['PROXY_UPSTREAM_URL', 'ftp://core'],
     ['PROXY_UPSTREAM_URL', 'http://usuario:clave@core'],
     ['PROXY_AUTH_BFF_URL', 'no-es-url'],
-    ['PROXY_AUTH_BFF_API_KEY', ''],
+    ['M2M_TOKEN_URL', 'no-es-url'],
+    ['M2M_CLIENT_ID', ''],
+    ['M2M_CLIENT_SECRET', ''],
+    ['AUTH_BFF_M2M_CLIENT_ID', ''],
+    ['AUTH_BFF_M2M_CLIENT_SECRET', ''],
     ['CORE_TIMEOUT_MS', '-1'],
   ])('no arranca con %s=%s', (name, value) => {
     expect(() => coreConfigFromEnv({ ...filled(), [name]: value })).toThrow(name);
   });
+
+  it('acepta el secreto anterior durante una rotación y client_secret_post', () => {
+    const config = coreConfigFromEnv({
+      ...filled(),
+      M2M_CLIENT_SECRET_PREVIOUS: 'anterior',
+      M2M_CLIENT_AUTH: 'post',
+    });
+
+    expect(config.exchange).toMatchObject({
+      clientSecrets: ['secreto-de-prueba', 'anterior'],
+      clientAuth: 'post',
+    });
+    expect(config.authBffAuth).toMatchObject({
+      clientAuth: 'post',
+      clientSecrets: ['secreto-interno'],
+    });
+  });
+
+  it('la plantilla no trae secretos ni claves de servicio', () => {
+    expect(template()['M2M_CLIENT_SECRET']).toBe('');
+    expect(template()['PROXY_AUTH_BFF_API_KEY']).toBeUndefined();
+  });
+
+  it('con el tercer cliente pide el token para reenviar la IP', () => {
+    const config = coreConfigFromEnv({
+      ...filled(),
+      CORE_API_M2M_CLIENT_ID: 'cl_ip',
+      CORE_API_M2M_CLIENT_SECRET: 'secreto-ip',
+    });
+
+    expect(config.coreApiAuth).toMatchObject({
+      mode: 'client-credentials',
+      clientId: 'cl_ip',
+      clientSecrets: ['secreto-ip'],
+      audience: 'urn:tekoapp:api',
+      scope: 'tekoapp:ip.forward',
+    });
+  });
+
+  it.each(['CORE_API_M2M_CLIENT_ID', 'CORE_API_M2M_CLIENT_SECRET'])(
+    'a medio configurar no arranca (solo %s)',
+    (name) => {
+      expect(() => coreConfigFromEnv({ ...filled(), [name]: 'x' })).toThrow('CORE_API_M2M_CLIENT');
+    },
+  );
 
   it('quita la barra final del origen del core', () => {
     const config = coreConfigFromEnv({ ...filled(), PROXY_UPSTREAM_URL: 'http://core:3000//' });
