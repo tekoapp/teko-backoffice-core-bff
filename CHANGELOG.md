@@ -1,3 +1,24 @@
+## [1.0.0-beta.2](https://github.com/tekoapp/teko-backoffice-core-bff/compare/v1.0.0-beta.1...v1.0.0-beta.2) (2026-12-31)
+
+### ⚠ BREAKING CHANGES
+
+* **auth:** se eliminan BACKEND_BFF_FORWARD_KEY y X-Teko-Bff-Key; el reenvío usa CORE_API_M2M_CLIENT_ID/SECRET.
+
+  * docs(qa): informe del reenvío de la IP del navegador
+* **auth:** se eliminan PROXY_AUTH_BFF_API_KEY y el reenvío del token de sesión; son obligatorias M2M_TOKEN_URL, M2M_CLIENT_ID/SECRET y AUTH_BFF_M2M_CLIENT_ID/SECRET.
+
+  * docs: documentar el canje y los clientes de guardian de core-bff
+
+  * docs(qa): informe de pruebas de las identidades M2M con guardian
+
+  * feat(m2m)!: reenviar la IP del navegador con un token de guardian
+
+  Tercer cliente (client_credentials, urn:tekoapp:api, tekoapp:ip.forward); el token viaja en X-Teko-Client-Token. Sin token la petición sigue sin la IP.
+
+### Features
+
+* **auth:** clientes de máquina de guardian hacia el backend y auth-bff ([#6](https://github.com/tekoapp/teko-backoffice-core-bff/issues/6)) ([fc41cde](https://github.com/tekoapp/teko-backoffice-core-bff/commit/fc41cdecd347b5ae03f67e1c9f4263994ada9e20))
+
 # Changelog
 
 Las versiones y notas las genera semantic-release.
