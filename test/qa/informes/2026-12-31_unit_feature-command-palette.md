@@ -20,19 +20,20 @@ tope de resultados, validación de la query, 401/403 y rechazo del core. No sale
 | test/config.test.ts          | 28    | 28      | 0        |
 | test/core-client.e2e.test.ts | 50    | 50      | 0        |
 | test/finance.e2e.test.ts     | 18    | 18      | 0        |
-| test/openapi.test.ts         | 3     | 2       | 1        |
+| test/openapi.test.ts         | 3     | 3       | 0        |
 | test/operations.e2e.test.ts  | 16    | 16      | 0        |
 | test/rate-limit.e2e.test.ts  | 6     | 6       | 0        |
 | test/user-search.e2e.test.ts | 11    | 11      | 0        |
 
-Totales: 164 pasaron, 1 fallaron, 0 omitidos, de 165 (9 archivos).
+Totales: 165 pasaron, 0 fallaron, 0 omitidos, de 165 (9 archivos).
 
 Lint, typecheck, build, format check, `openapi:check` y `verify:forbidden` en verde.
 
 ## Desvíos y observaciones
 
-`test/core-client.e2e.test.ts` («con el token por vencer lo pide a auth-bff») falló una vez en la primera corrida
-completa y pasó en las dos siguientes sin cambios: caso intermitente preexistente, ajeno a este cambio.
+Con la máquina cargada (otros procesos en paralelo) hubo dos fallos intermitentes, en casos preexistentes y distintos:
+el de renovación del token de `test/core-client.e2e.test.ts` y un timeout de 5 s en `test/openapi.test.ts`. La tabla es
+de la corrida posterior, sin carga concurrente.
 
 No se probó contra el core real: el guardian local y el core no se levantaron en esta corrida.
 
