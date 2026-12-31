@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { CsrfGuard, PermissionsGuard } from '@konnectere/bff-kit';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuditInterceptor } from './audit/audit.interceptor.js';
+import { ClientIpForwarder } from './core-client/client-ip-forwarder.js';
 import { CoreClient } from './core-client/core-client.js';
 import type { CoreConfig } from './core-client/core.config.js';
 import { SessionTokenService } from './core-client/session-token.service.js';
@@ -30,6 +31,7 @@ export class CommonModule {
       providers: [
         { provide: CORE_CONFIG, useValue: config },
         SessionTokenService,
+        ClientIpForwarder,
         CoreClient,
         RequestThrottlerGuard,
         { provide: APP_GUARD, useClass: SessionRateLimitGuard },

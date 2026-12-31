@@ -7,6 +7,8 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 const AUTH_BFF_AUDIENCE = 'urn:teko-backoffice:auth-bff';
 /** Único scope que este BFF pide para auth-bff: no administra usuarios ni roles. */
 const AUTH_BFF_SCOPE = 'auth-bff:session.refresh';
+const CORE_API_AUDIENCE = 'urn:tekoapp:api';
+const IP_FORWARD_SCOPE = 'tekoapp:ip.forward';
 
 type Mode<M extends ProxyAuthOptions['mode']> = Extract<ProxyAuthOptions, { mode: M }>;
 
@@ -19,8 +21,8 @@ export interface CoreConfig {
   exchange: Mode<'token-exchange'>;
   /** Token de servicio (client_credentials, con otro cliente) para la API interna de auth-bff. */
   authBffAuth: Mode<'client-credentials'>;
-  /** Clave con la que el core acepta la IP del navegador; vacía = no se reenvía. */
-  bffForwardKey: string | undefined;
+  /** Token con el que el core acepta la IP del navegador; sin ese cliente no se reenvía. */
+  coreApiAuth: Mode<'client-credentials'> | undefined;
   timeoutMs: number;
 }
 
@@ -58,26 +60,47 @@ function m2m(env: Env, mode: 'token-exchange' | 'client-credentials'): ProxyAuth
   }).auth;
 }
 
-function machineAuth(env: Env): Pick<CoreConfig, 'exchange' | 'authBffAuth'> {
+/** `client_credentials` de otro cliente propio (variables `<prefix>_CLIENT_*`), con su audiencia y su scope. */
+function serviceAuth(
+  env: Env,
+  prefix: string,
+  audience: string,
+  scope: string,
+): Mode<'client-credentials'> {
+  required(env, `${prefix}_CLIENT_ID`);
+  if (!env[`${prefix}_CLIENT_SECRET`] && !env[`${prefix}_CLIENT_SECRET_FILE`]) {
+    throw new Error(`Falta la variable ${prefix}_CLIENT_SECRET`);
+  }
+  // Se leen con el mismo lector del kit que las `M2M_*`.
+  const own = {
+    ...env,
+    M2M_CLIENT_ID: env[`${prefix}_CLIENT_ID`],
+    M2M_CLIENT_SECRET: env[`${prefix}_CLIENT_SECRET`],
+    M2M_CLIENT_SECRET_FILE: env[`${prefix}_CLIENT_SECRET_FILE`],
+    M2M_CLIENT_SECRET_PREVIOUS: env[`${prefix}_CLIENT_SECRET_PREVIOUS`],
+    M2M_AUDIENCE: env[`${prefix}_AUDIENCE`]?.trim() || audience,
+    M2M_SCOPE: scope,
+  };
+  return m2m(own, 'client-credentials') as Mode<'client-credentials'>;
+}
+
+/** Opcional como grupo: sin id ni secreto no se reenvía la IP; a medias no arranca. */
+function ipForwardAuth(env: Env): Mode<'client-credentials'> | undefined {
+  const configured = ['ID', 'SECRET', 'SECRET_FILE'].some((name) =>
+    env[`CORE_API_M2M_CLIENT_${name}`]?.trim(),
+  );
+  return configured
+    ? serviceAuth(env, 'CORE_API_M2M', CORE_API_AUDIENCE, IP_FORWARD_SCOPE)
+    : undefined;
+}
+
+function machineAuth(env: Env): Pick<CoreConfig, 'exchange' | 'authBffAuth' | 'coreApiAuth'> {
   httpUrl(env, 'M2M_TOKEN_URL');
   required(env, 'M2M_CLIENT_ID');
-  required(env, 'AUTH_BFF_M2M_CLIENT_ID');
-  if (!env.AUTH_BFF_M2M_CLIENT_SECRET && !env.AUTH_BFF_M2M_CLIENT_SECRET_FILE) {
-    throw new Error('Falta la variable AUTH_BFF_M2M_CLIENT_SECRET');
-  }
-  // El cliente de la API interna de auth-bff es otro: se leen sus variables con el mismo lector.
-  const internal = {
-    ...env,
-    M2M_CLIENT_ID: env.AUTH_BFF_M2M_CLIENT_ID,
-    M2M_CLIENT_SECRET: env.AUTH_BFF_M2M_CLIENT_SECRET,
-    M2M_CLIENT_SECRET_FILE: env.AUTH_BFF_M2M_CLIENT_SECRET_FILE,
-    M2M_CLIENT_SECRET_PREVIOUS: env.AUTH_BFF_M2M_CLIENT_SECRET_PREVIOUS,
-    M2M_AUDIENCE: env.AUTH_BFF_M2M_AUDIENCE?.trim() || AUTH_BFF_AUDIENCE,
-    M2M_SCOPE: AUTH_BFF_SCOPE,
-  };
   return {
     exchange: m2m(env, 'token-exchange') as Mode<'token-exchange'>,
-    authBffAuth: m2m(internal, 'client-credentials') as Mode<'client-credentials'>,
+    authBffAuth: serviceAuth(env, 'AUTH_BFF_M2M', AUTH_BFF_AUDIENCE, AUTH_BFF_SCOPE),
+    coreApiAuth: ipForwardAuth(env),
   };
 }
 
@@ -93,7 +116,6 @@ export function coreConfigFromEnv(env: Env = process.env): CoreConfig {
     upstreamUrl: httpUrl(env, 'PROXY_UPSTREAM_URL'),
     authBffUrl: httpUrl(env, 'PROXY_AUTH_BFF_URL'),
     ...machineAuth(env),
-    bffForwardKey: env.BACKEND_BFF_FORWARD_KEY?.trim() || undefined,
     timeoutMs: timeout(env.CORE_TIMEOUT_MS),
   };
 }

@@ -7,7 +7,14 @@ import { createApp } from '../../src/app.js';
 export const SID = 'sid-aaaaaaaaaaaaaaaaaaaa';
 export const UUID = '3b241101-e2bb-4255-8caf-4136c566a962';
 export const ADMIN_PATH = '/tekoapp-backend/api/v1/admin';
-export const BFF_KEY = 'clave-bff-de-prueba';
+export const IP_CLIENT_ID = 'cl_core-bff-api';
+export const IP_CLIENT_SECRET = 'tercer-secreto-de-prueba';
+export const IP_TOKEN = 'token-de-reenvio-de-ip';
+/** Activa el reenvío de la IP del navegador (tercer cliente). */
+export const IP_FORWARD_ENV = {
+  CORE_API_M2M_CLIENT_ID: IP_CLIENT_ID,
+  CORE_API_M2M_CLIENT_SECRET: IP_CLIENT_SECRET,
+};
 export const CLIENT_ID = 'cl_core-bff-prueba';
 export const CLIENT_SECRET = 'secreto-de-prueba';
 export const SERVICE_CLIENT_ID = 'cl_core-bff-interno';
@@ -103,9 +110,10 @@ export const tokenReply = (accessToken: string): Reply => ({
   body: { access_token: accessToken, token_type: 'Bearer', expires_in: 300 },
 });
 
-const issueToken: Handler = (seen) => {
-  const subject = (seen.body as Record<string, string>)['subject_token'];
-  return tokenReply(subject === undefined ? SERVICE_TOKEN : exchanged(subject));
+export const issueToken: Handler = (seen) => {
+  const { subject_token: subject, scope } = seen.body as Record<string, string>;
+  if (subject !== undefined) return tokenReply(exchanged(subject));
+  return tokenReply(scope === 'tekoapp:ip.forward' ? IP_TOKEN : SERVICE_TOKEN);
 };
 
 export async function startHarness(env: Record<string, string> = {}): Promise<Harness> {
@@ -134,7 +142,6 @@ export async function startHarness(env: Record<string, string> = {}): Promise<Ha
       M2M_CLIENT_SECRET: CLIENT_SECRET,
       AUTH_BFF_M2M_CLIENT_ID: SERVICE_CLIENT_ID,
       AUTH_BFF_M2M_CLIENT_SECRET: SERVICE_CLIENT_SECRET,
-      BACKEND_BFF_FORWARD_KEY: BFF_KEY,
       TRUST_PROXY: 'true',
       ...env,
     },

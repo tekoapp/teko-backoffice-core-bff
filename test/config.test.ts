@@ -43,7 +43,7 @@ describe('configuración de desarrollo', () => {
         audience: 'urn:teko-backoffice:auth-bff',
         scope: 'auth-bff:session.refresh',
       },
-      bffForwardKey: undefined,
+      coreApiAuth: undefined,
       timeoutMs: 10_000,
     });
   });
@@ -84,6 +84,29 @@ describe('configuración de desarrollo', () => {
     expect(template()['M2M_CLIENT_SECRET']).toBe('');
     expect(template()['PROXY_AUTH_BFF_API_KEY']).toBeUndefined();
   });
+
+  it('con el tercer cliente pide el token para reenviar la IP', () => {
+    const config = coreConfigFromEnv({
+      ...filled(),
+      CORE_API_M2M_CLIENT_ID: 'cl_ip',
+      CORE_API_M2M_CLIENT_SECRET: 'secreto-ip',
+    });
+
+    expect(config.coreApiAuth).toMatchObject({
+      mode: 'client-credentials',
+      clientId: 'cl_ip',
+      clientSecrets: ['secreto-ip'],
+      audience: 'urn:tekoapp:api',
+      scope: 'tekoapp:ip.forward',
+    });
+  });
+
+  it.each(['CORE_API_M2M_CLIENT_ID', 'CORE_API_M2M_CLIENT_SECRET'])(
+    'a medio configurar no arranca (solo %s)',
+    (name) => {
+      expect(() => coreConfigFromEnv({ ...filled(), [name]: 'x' })).toThrow('CORE_API_M2M_CLIENT');
+    },
+  );
 
   it('quita la barra final del origen del core', () => {
     const config = coreConfigFromEnv({ ...filled(), PROXY_UPSTREAM_URL: 'http://core:3000//' });

@@ -39,12 +39,13 @@ pública.
 
 ## Identidad de servicio
 
-Todo sale con la identidad de este BFF en guardian; no hay claves de servicio. Son dos clientes confidenciales:
+Todo sale con la identidad de este BFF en guardian; no hay claves de servicio. Son clientes confidenciales, uno por destino:
 
 | Cliente                             | Grant              | Audiencias                     | Scopes                     |
 | ----------------------------------- | ------------------ | ------------------------------ | -------------------------- |
 | `teko-backoffice-core-bff`          | token exchange     | `urn:tekoapp:admin`, el issuer | `openid profile email`     |
 | `teko-backoffice-core-bff-internal` | client_credentials | `urn:teko-backoffice:auth-bff` | `auth-bff:session.refresh` |
+| `teko-backoffice-core-bff-api`      | client_credentials | `urn:tekoapp:api`              | `tekoapp:ip.forward`       |
 
 - **Hacia el core (`/admin/*`)**: token exchange (RFC 8693). El access token del usuario se canjea por uno que conserva
   `sub`, `tid`, `acr`, `sid` y sus permisos, y agrega `act.sub` = cliente del canje (también en `client_id`). El core
@@ -54,7 +55,12 @@ Todo sale con la identidad de este BFF en guardian; no hay claves de servicio. S
 - **Hacia auth-bff**: `client_credentials`; el pedido lleva `sid` y el `userId` de la sesión. Este BFF no administra
   usuarios ni roles.
 
-Los dos tokens se cachean en memoria con una sola renovación en vuelo (`createUpstreamAuth` de bff-kit). Si guardian no
+- **IP del navegador**: con el tercer cliente, cada llamada al core lleva `X-Teko-Client-Ip` y su token en
+  `X-Teko-Client-Token` (`Authorization` sigue llevando el del usuario). Su `client_id` tiene que estar en
+  `TRUSTED_CLIENT_IDS` del core, con `GUARDIAN_TENANT_ID`. Si el token no se consigue, la petición sigue sin la IP,
+  se avisa en el log y no se reintenta por 30 s.
+
+Los tokens se cachean en memoria con una sola renovación en vuelo (`createUpstreamAuth` de bff-kit). Si guardian no
 responde: 503 `IDP_UNAVAILABLE`; si rechaza el canje o el cliente: 502 `AUTH_REFRESH_FAILED`.
 
 ## Estructura
@@ -87,7 +93,8 @@ MFE se mueven `api/<d>` y `modules/<d>` a un repo nuevo y se apunta `/api/<d>` a
 | `AUTH_BFF_M2M_CLIENT_SECRET` | su secreto (admite `_FILE` y `_PREVIOUS`)                                 | no arranca                     |
 | `M2M_AUDIENCE`               | dejar sin definir (ver "Identidad de servicio")                           | las del cliente                |
 | `AUTH_BFF_M2M_AUDIENCE`      | audiencia de la API interna de auth-bff                                   | `urn:teko-backoffice:auth-bff` |
-| `BACKEND_BFF_FORWARD_KEY`    | habilita enviar la IP del navegador al core (`X-Teko-Client-Ip`)          | no se envía                    |
+| `CORE_API_M2M_CLIENT_ID`     | cliente para reenviar la IP (`…-core-bff-api`)                            | no se reenvía la IP            |
+| `CORE_API_M2M_CLIENT_SECRET` | su secreto (admite `_FILE` y `_PREVIOUS`)                                 | no se reenvía la IP            |
 | `CORE_TIMEOUT_MS`            | tiempo máximo por llamada al core                                         | `10000`                        |
 | `RATE_LIMIT_TTL_SECONDS`     | ventana del limitador del BFF                                             | `60`                           |
 | `RATE_LIMIT_READ_MAX`        | lecturas por sesión (sin sesión, por IP) en la ventana                    | `300`                          |

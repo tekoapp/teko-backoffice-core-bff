@@ -2,12 +2,16 @@ import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_PATH,
-  BFF_KEY,
   CLIENT_ID,
   CLIENT_SECRET,
   exchanged,
   fail,
   type Harness,
+  IP_CLIENT_ID,
+  IP_CLIENT_SECRET,
+  IP_FORWARD_ENV,
+  IP_TOKEN,
+  issueToken,
   ok,
   SERVICE_CLIENT_ID,
   SERVICE_CLIENT_SECRET,
@@ -30,7 +34,7 @@ beforeEach(async () => {
 afterEach(() => bff.close());
 
 describe('identidad hacia el core', () => {
-  it('envía el token canjeado de la sesión, la clave del BFF, la IP y el User-Agent del navegador', async () => {
+  it('envía el token canjeado de la sesión y el User-Agent del navegador', async () => {
     // Arrange
     const headers = {
       'x-forwarded-for': '203.0.113.9',
@@ -47,8 +51,6 @@ describe('identidad hacia el core', () => {
     expect(seen?.url).toBe(`${ADMIN_PATH}/categories/7`);
     expect(seen?.headers).toMatchObject({
       authorization: `Bearer ${exchanged('token-de-sesion')}`,
-      'x-teko-bff-key': BFF_KEY,
-      'x-teko-client-ip': '203.0.113.9',
       'user-agent': 'Navegador/1.0',
       'x-request-id': 'peticion-123456',
     });
@@ -56,6 +58,9 @@ describe('identidad hacia el core', () => {
       /^00-0af7651916cd43dd8448eb211c80319c-[0-9a-f]{16}-01$/,
     );
     expect(seen?.headers.cookie).toBeUndefined();
+    // Sin el tercer cliente configurado no se reenvía la IP.
+    expect(seen?.headers['x-teko-client-ip']).toBeUndefined();
+    expect(seen?.headers['x-teko-client-token']).toBeUndefined();
     expect(bff.auth).toHaveLength(0);
   });
 
@@ -295,6 +300,78 @@ describe('identidad hacia el core', () => {
     // Assert
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ code: 'AUTH_REFRESH_FAILED' });
+  });
+});
+
+describe('IP del navegador hacia el core', () => {
+  const IP = { 'x-forwarded-for': '203.0.113.9' };
+  let forwarding: Harness;
+
+  beforeEach(async () => {
+    forwarding = await startHarness(IP_FORWARD_ENV);
+    forwarding.signIn([READ]);
+  });
+  afterEach(() => forwarding.close());
+
+  const ipGrants = () =>
+    forwarding.idp.filter(
+      (seen) => (seen.body as Record<string, string>)['scope'] === 'tekoapp:ip.forward',
+    );
+
+  it('la envía con un token propio en X-Teko-Client-Token, sin tocar Authorization', async () => {
+    // Act
+    await forwarding.call(PATH, { headers: IP });
+
+    // Assert
+    expect(forwarding.core[0]?.headers).toMatchObject({
+      authorization: `Bearer ${exchanged('token-de-sesion')}`,
+      'x-teko-client-ip': '203.0.113.9',
+      'x-teko-client-token': IP_TOKEN,
+    });
+    expect(forwarding.core[0]?.headers['x-teko-bff-key']).toBeUndefined();
+    expect(ipGrants()[0]?.body).toEqual({
+      grant_type: 'client_credentials',
+      scope: 'tekoapp:ip.forward',
+      audience: 'urn:tekoapp:api',
+    });
+    const basic = Buffer.from([IP_CLIENT_ID, IP_CLIENT_SECRET].join(':')).toString('base64');
+    expect(ipGrants()[0]?.headers.authorization).toBe(`Basic ${basic}`);
+  });
+
+  it('pide un solo token para varias llamadas, también simultáneas', async () => {
+    // Act
+    await Promise.all([forwarding.call(PATH), forwarding.call(PATH)]);
+    await forwarding.call(PATH);
+
+    // Assert
+    expect(ipGrants()).toHaveLength(1);
+    expect(forwarding.core).toHaveLength(3);
+  });
+
+  it('sin token responde igual, no envía la IP, avisa y no insiste enseguida', async () => {
+    // Arrange
+    forwarding.onIdp((seen) =>
+      (seen.body as Record<string, string>)['scope'] === 'tekoapp:ip.forward'
+        ? { status: 401, body: { error: 'invalid_client' } }
+        : issueToken(seen),
+    );
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+
+    // Act
+    const first = await forwarding.call(PATH, { headers: IP });
+    await forwarding.call(PATH, { headers: IP });
+
+    // Assert
+    expect(first.status).toBe(200);
+    for (const seen of forwarding.core) {
+      expect(seen.headers['x-teko-client-ip']).toBeUndefined();
+      expect(seen.headers['x-teko-client-token']).toBeUndefined();
+    }
+    expect(ipGrants()).toHaveLength(1);
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).toContain('sin reenviar la IP');
+    expect(logged).not.toContain(IP_CLIENT_SECRET);
+    warn.mockRestore();
   });
 });
 
