@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } fr
 import { ApiCookieAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '@konnectere/bff-kit';
 import { Context, type RequestContext } from '../../common/http/request-context.js';
+import { LimitDecisions } from '../../common/rate-limit/route-limits.js';
 import { ApiProblems } from '../../common/openapi/responses.js';
 import { RefundRequestsService } from '../../modules/finance/refund-requests.service.js';
 import { RefundRequestDto, RefundRequestPageDto } from './dto/finance.response.dto.js';
@@ -37,6 +38,7 @@ export class RefundRequestsController {
   }
 
   @Post(':referenceId/approve')
+  @LimitDecisions()
   @HttpCode(200)
   @ApiOkResponse({ type: RefundRequestDto })
   approve(
@@ -48,6 +50,7 @@ export class RefundRequestsController {
   }
 
   @Post(':referenceId/reject')
+  @LimitDecisions()
   @HttpCode(200)
   @ApiOkResponse({ type: RefundRequestDto })
   reject(

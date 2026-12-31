@@ -1,6 +1,12 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
-import { CsrfGuard, PermissionsGuard } from '@konnectere/bff-kit';
+import {
+  CsrfGuard,
+  PermissionsGuard,
+  RATE_LIMIT_STORE,
+  RateLimitGuard,
+  REDIS_CLIENT,
+} from '@konnectere/bff-kit';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuditInterceptor } from './audit/audit.interceptor.js';
 import { ClientIpForwarder } from './core-client/client-ip-forwarder.js';
@@ -16,10 +22,12 @@ import {
   SessionRateLimitGuard,
   throttlerOptions,
 } from './rate-limit/rate-limit.guard.js';
+import { rateLimitStore } from './rate-limit/route-limits.js';
 
 /**
  * Lo transversal a todos los dominios. Los guards son globales y en este orden: toda ruta exige sesión salvo `@Public()`
- * (y descuenta cupo), las mutaciones exigen CSRF y `@RequirePermissions` autoriza. Requiere `SessionModule` en la app.
+ * (y descuenta cupo), las mutaciones exigen CSRF y cada ruta declara quién entra
+ * (`@RequirePermissions` o `@AllowAnySession`; sin declaración responde 403). Requiere `SessionModule` en la app.
  */
 @Global()
 @Module({})
@@ -37,6 +45,13 @@ export class CommonModule {
         { provide: APP_GUARD, useClass: SessionRateLimitGuard },
         { provide: APP_GUARD, useExisting: CsrfGuard },
         { provide: APP_GUARD, useExisting: PermissionsGuard },
+        // Después de autorizar: solo descuentan cupo las rutas con `@RateLimit`.
+        { provide: APP_GUARD, useClass: RateLimitGuard },
+        {
+          provide: RATE_LIMIT_STORE,
+          inject: [{ token: REDIS_CLIENT, optional: true }],
+          useFactory: rateLimitStore,
+        },
         { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
         { provide: APP_PIPE, useFactory: createValidationPipe },
         { provide: APP_FILTER, useClass: ProblemFilter },
