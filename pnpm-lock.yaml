@@ -234,11 +234,11 @@ importers:
   .:
     dependencies:
       '@konnectere/bff-kit':
-        specifier: npm:@konnectere/konnectere-bff-kit@^1.16.0
-        version: '@konnectere/konnectere-bff-kit@1.16.0(@nestjs/common@12.7.6(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@12.7.6)(react-router@8.5.5(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0)'
+        specifier: npm:@konnectere/konnectere-bff-kit@^2.0.0
+        version: '@konnectere/konnectere-bff-kit@2.0.0(@nestjs/common@12.7.6(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@12.7.6)(react-router@8.5.5(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0)'
       '@konnectere/contracts':
-        specifier: npm:@konnectere/konnectere-contracts@^1.16.0
-        version: '@konnectere/konnectere-contracts@1.16.0(react-router@8.5.5(react@19.3.1))'
+        specifier: npm:@konnectere/konnectere-contracts@~2.0.0
+        version: '@konnectere/konnectere-contracts@2.0.0(react-router@8.5.5(react@19.3.1))'
       '@nestjs/common':
         specifier: 12.7.6
         version: 12.7.6(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0)
@@ -600,8 +600,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@konnectere/konnectere-bff-kit@1.16.0':
-    resolution: {integrity: sha512-n6qfcubeaOeXjLBX7M7z4nlDbmY1zHAFsPj3OPqlMvvF6a8CMrpS4v8IvIcavOFsTz+uljontfK+dY11yhf0XA==}
+  '@konnectere/konnectere-bff-kit@2.0.0':
+    resolution: {integrity: sha512-y+ohVBsU7qThZ9gWHdZwjmZ6ErpdP6ybvgx3W3Svb2qeBLqUWqSXfgWVUSRpwZGQoCmVishDhXpcmVbDpE8jpw==}
     hasBin: true
     peerDependencies:
       '@nestjs/common': ^12.6.0
@@ -612,8 +612,8 @@ packages:
   '@konnectere/konnectere-commitlint-config@1.16.0':
     resolution: {integrity: sha512-wS7NmlJluQ/GxvDFiYpqD9OjqeRB4q+7F2T5+pPL9eTF0iOcSnaKU9Mj3BhjSgkx8aA7e+p/zc5kPVjYH2I3HA==}
 
-  '@konnectere/konnectere-contracts@1.16.0':
-    resolution: {integrity: sha512-KGbUljIDKLqTQqmG/VZ7t2Ulg2XLYejnVybvPuGGldkBv+CVoXlvjRyUF4+OFSo9eBRXzXiBfwlJJ34tCLZhjg==}
+  '@konnectere/konnectere-contracts@2.0.0':
+    resolution: {integrity: sha512-4h6rmcnrWUZGgEzH2JgR186wNp/pRxuWDcBjixNDYtwEK46Fido5anj9briR2jOtMGZ0rK9OfVhlTAn4jg267w==}
     peerDependencies:
       react-router: ^8.5.0
 
@@ -3753,9 +3753,9 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@konnectere/konnectere-bff-kit@1.16.0(@nestjs/common@12.7.6(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@12.7.6)(react-router@8.5.5(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0)':
+  '@konnectere/konnectere-bff-kit@2.0.0(@nestjs/common@12.7.6(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@12.7.6)(react-router@8.5.5(react@19.3.1))(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0)':
     dependencies:
-      '@konnectere/konnectere-contracts': 1.16.0(react-router@8.5.5(react@19.3.1))
+      '@konnectere/konnectere-contracts': 2.0.0(react-router@8.5.5(react@19.3.1))
       '@nestjs/common': 12.7.6(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0)
       '@nestjs/core': 12.7.6(@nestjs/common@12.7.6(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/platform-express@12.7.6)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       ioredis: 6.1.1(supports-color@7.2.0)
@@ -3770,7 +3770,7 @@ snapshots:
     dependencies:
       '@commitlint/config-conventional': 21.3.0
 
-  '@konnectere/konnectere-contracts@1.16.0(react-router@8.5.5(react@19.3.1))':
+  '@konnectere/konnectere-contracts@2.0.0(react-router@8.5.5(react@19.3.1))':
     dependencies:
       react-router: 8.5.5(react@19.3.1)
       zod: 4.6.7

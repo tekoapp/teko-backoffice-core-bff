@@ -34,8 +34,8 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "@konnectere/bff-kit": "npm:@konnectere/konnectere-bff-kit@^1.16.0",
-    "@konnectere/contracts": "npm:@konnectere/konnectere-contracts@^1.16.0",
+    "@konnectere/bff-kit": "npm:@konnectere/konnectere-bff-kit@^2.0.0",
+    "@konnectere/contracts": "npm:@konnectere/konnectere-contracts@~2.0.0",
     "@nestjs/common": "12.7.6",
     "@nestjs/core": "12.7.6",
     "@nestjs/platform-express": "12.7.6",

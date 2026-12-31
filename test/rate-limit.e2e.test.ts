@@ -23,6 +23,27 @@ async function statuses(times: number, request: () => Promise<Response>): Promis
 const read = () => bff.call(LIST);
 const remove = () => bff.send('DELETE', LIST);
 
+describe('cupo por ruta', () => {
+  it('las búsquedas tienen un tope propio de 60 por minuto', async () => {
+    // Arrange: cupo general holgado para que solo actúe el de la ruta.
+    await bff.close();
+    bff = await startHarness();
+    bff.signIn(['teko:user.read']);
+    bff.onCore(() => ok({}));
+    const search = () => bff.call('/operations/v1/users?search=ana');
+    const first = await statuses(60, search);
+
+    // Act
+    const res = await search();
+
+    // Assert
+    expect(first).not.toContain(429);
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(await res.json()).toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+  });
+});
+
 describe('limitador del BFF', () => {
   it('al pasar el tope responde 429 problem+json con Retry-After y no llama al core', async () => {
     // Arrange

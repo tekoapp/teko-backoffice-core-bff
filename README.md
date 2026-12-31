@@ -103,6 +103,12 @@ MFE se mueven `api/<d>` y `modules/<d>` a un repo nuevo y se apunta `/api/<d>` a
 | `RATE_LIMIT_MUTATION_MAX`    | mutaciones por sesión en la ventana                                       | `60`                           |
 | `TRUST_PROXY`                | `false`, cantidad de saltos (`true` = 1) o lista de redes delante del BFF | `false`                        |
 
+Además, por sesión y por minuto: agregados del panel (30), búsquedas de usuarios y profesionales (60) y decisiones de
+reembolso (20). Se cuentan en Redis cuando hay `REDIS_URL`.
+
+Cada ruta declara quién entra: `@RequirePermissions(...)`, `@AllowAnySession()` (solo `panel/counters`, que filtra cada
+contador por permiso) o `@Public()` (solo health). Una ruta sin declaración responde 403.
+
 ## Puertos
 
 | Pieza                       | Puerto |
