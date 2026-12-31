@@ -1,6 +1,6 @@
 {
   "name": "teko-backoffice-core-bff",
-  "version": "1.0.0-beta.2",
+  "version": "1.0.0-beta.3",
   "private": true,
   "description": "BFF del backoffice de TekoApp: sesión, CSRF, permisos y API por dominio sobre el core (sin base de datos propia)",
   "license": "SEE LICENSE IN LICENSE",
