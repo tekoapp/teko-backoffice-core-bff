@@ -1,3 +1,9 @@
+## [1.0.0-beta.4](https://github.com/tekoapp/teko-backoffice-core-bff/compare/v1.0.0-beta.3...v1.0.0-beta.4) (2026-12-31)
+
+### Features
+
+* **operations:** búsqueda de profesionales para el buscador global ([#9](https://github.com/tekoapp/teko-backoffice-core-bff/issues/9)) ([24a1d12](https://github.com/tekoapp/teko-backoffice-core-bff/commit/24a1d1230f20b7cda665753563cda3ca76feafc9))
+
 ## [1.0.0-beta.3](https://github.com/tekoapp/teko-backoffice-core-bff/compare/v1.0.0-beta.2...v1.0.0-beta.3) (2026-12-31)
 
 ### Features
