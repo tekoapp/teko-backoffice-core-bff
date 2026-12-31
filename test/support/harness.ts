@@ -8,7 +8,13 @@ export const SID = 'sid-aaaaaaaaaaaaaaaaaaaa';
 export const UUID = '3b241101-e2bb-4255-8caf-4136c566a962';
 export const ADMIN_PATH = '/tekoapp-backend/api/v1/admin';
 export const BFF_KEY = 'clave-bff-de-prueba';
-export const SERVICE_KEY = 'clave-de-servicio';
+export const CLIENT_ID = 'cl_core-bff-prueba';
+export const CLIENT_SECRET = 'secreto-de-prueba';
+export const SERVICE_CLIENT_ID = 'cl_core-bff-interno';
+export const SERVICE_CLIENT_SECRET = 'otro-secreto-de-prueba';
+export const SERVICE_TOKEN = 'token-de-servicio';
+/** Lo que el guardian falso devuelve al canjear `subject`. */
+export const exchanged = (subject: string): string => `canje.${subject}`;
 
 export interface Seen {
   method: string;
@@ -36,6 +42,12 @@ export const fail = (status: number, error: Record<string, unknown> = {}): Reply
   body: { success: false, error: { code: status, message: 'mensaje del core', ...error } },
 });
 
+function parseBody(type: string | undefined, raw: string): unknown {
+  if (!raw) return undefined;
+  if (type?.includes('x-www-form-urlencoded')) return Object.fromEntries(new URLSearchParams(raw));
+  return JSON.parse(raw) as unknown;
+}
+
 async function listen(handler: Handler, seen: Seen[]): Promise<Server> {
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -46,7 +58,7 @@ async function listen(handler: Handler, seen: Seen[]): Promise<Server> {
         method: req.method ?? '',
         url: req.url ?? '',
         headers: req.headers,
-        body: raw ? (JSON.parse(raw) as unknown) : undefined,
+        body: parseBody(req.headers['content-type'], raw),
       };
       seen.push(request);
       const { status = 200, body, headers = {}, delayMs = 0 } = handler(request);
@@ -69,8 +81,11 @@ export interface Harness {
   core: Seen[];
   /** Peticiones recibidas por el auth-bff falso. */
   auth: Seen[];
+  /** Peticiones recibidas por el endpoint de tokens del guardian falso. */
+  idp: Seen[];
   onCore(handler: Handler): void;
   onAuth(handler: Handler): void;
+  onIdp(handler: Handler): void;
   signIn(
     permissions: string[],
     options?: { accessToken?: string; expiresInMs?: number; sid?: string },
@@ -84,13 +99,25 @@ export interface Harness {
 const emptyReply: Handler = (_seen) => ok({});
 const freshToken: Handler = (_seen) => ({ body: { accessToken: 'token-nuevo' } });
 
+export const tokenReply = (accessToken: string): Reply => ({
+  body: { access_token: accessToken, token_type: 'Bearer', expires_in: 300 },
+});
+
+const issueToken: Handler = (seen) => {
+  const subject = (seen.body as Record<string, string>)['subject_token'];
+  return tokenReply(subject === undefined ? SERVICE_TOKEN : exchanged(subject));
+};
+
 export async function startHarness(env: Record<string, string> = {}): Promise<Harness> {
   const core: Seen[] = [];
   const auth: Seen[] = [];
   let coreHandler = emptyReply;
+  const idp: Seen[] = [];
   let authHandler = freshToken;
+  let idpHandler = issueToken;
   const coreServer = await listen((seen) => coreHandler(seen), core);
   const authServer = await listen((seen) => authHandler(seen), auth);
+  const idpServer = await listen((seen) => idpHandler(seen), idp);
   const store = new Map<string, string>();
   const app = await createApp({
     quiet: true,
@@ -102,7 +129,11 @@ export async function startHarness(env: Record<string, string> = {}): Promise<Ha
     env: {
       PROXY_UPSTREAM_URL: urlOf(coreServer),
       PROXY_AUTH_BFF_URL: `${urlOf(authServer)}/api/auth/v1/internal/session/refresh`,
-      PROXY_AUTH_BFF_API_KEY: SERVICE_KEY,
+      M2M_TOKEN_URL: `${urlOf(idpServer)}/oauth2/token`,
+      M2M_CLIENT_ID: CLIENT_ID,
+      M2M_CLIENT_SECRET: CLIENT_SECRET,
+      AUTH_BFF_M2M_CLIENT_ID: SERVICE_CLIENT_ID,
+      AUTH_BFF_M2M_CLIENT_SECRET: SERVICE_CLIENT_SECRET,
       BACKEND_BFF_FORWARD_KEY: BFF_KEY,
       TRUST_PROXY: 'true',
       ...env,
@@ -128,11 +159,15 @@ export async function startHarness(env: Record<string, string> = {}): Promise<Ha
     app,
     core,
     auth,
+    idp,
     onCore: (handler) => {
       coreHandler = handler;
     },
     onAuth: (handler) => {
       authHandler = handler;
+    },
+    onIdp: (handler) => {
+      idpHandler = handler;
     },
     signIn: (
       permissions,
@@ -160,13 +195,15 @@ export async function startHarness(env: Record<string, string> = {}): Promise<Ha
     reset: () => {
       core.length = 0;
       auth.length = 0;
+      idp.length = 0;
       store.clear();
       coreHandler = emptyReply;
       authHandler = freshToken;
+      idpHandler = issueToken;
     },
     close: async () => {
       await app.close();
-      for (const server of [coreServer, authServer]) {
+      for (const server of [coreServer, authServer, idpServer]) {
         server.closeAllConnections();
         await new Promise((resolve) => server.close(resolve));
       }
