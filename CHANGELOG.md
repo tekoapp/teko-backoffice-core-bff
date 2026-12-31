@@ -1,3 +1,9 @@
+## [1.0.0-beta.5](https://github.com/tekoapp/teko-backoffice-core-bff/compare/v1.0.0-beta.4...v1.0.0-beta.5) (2026-12-31)
+
+### Features
+
+* bff-kit 2.0 con acceso declarado por ruta y cupos en operaciones costosas ([#10](https://github.com/tekoapp/teko-backoffice-core-bff/issues/10)) ([db1e5bf](https://github.com/tekoapp/teko-backoffice-core-bff/commit/db1e5bf938afbbbe750800a64c6ecbd423e798ce))
+
 ## [1.0.0-beta.4](https://github.com/tekoapp/teko-backoffice-core-bff/compare/v1.0.0-beta.3...v1.0.0-beta.4) (2026-12-31)
 
 ### Features
