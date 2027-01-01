@@ -1,3 +1,9 @@
+## [1.0.0-beta.7](https://github.com/tekoapp/teko-backoffice-core-bff/compare/v1.0.0-beta.6...v1.0.0-beta.7) (2027-01-01)
+
+### Bug Fixes
+
+* **deps:** actualizar minimatch a una versión sin la alerta de Dependabot ([#14](https://github.com/tekoapp/teko-backoffice-core-bff/issues/14)) ([f39f1cf](https://github.com/tekoapp/teko-backoffice-core-bff/commit/f39f1cf1a6a83d81c6089fdd39f1f32cb89aa64b))
+
 ## [1.0.0-beta.6](https://github.com/tekoapp/teko-backoffice-core-bff/compare/v1.0.0-beta.5...v1.0.0-beta.6) (2027-01-01)
 
 ### Features
