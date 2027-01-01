@@ -1,3 +1,9 @@
+## [1.0.0-beta.6](https://github.com/tekoapp/teko-backoffice-core-bff/compare/v1.0.0-beta.5...v1.0.0-beta.6) (2027-01-01)
+
+### Features
+
+* **operations:** restablecer la verificación en dos pasos de un usuario ([#13](https://github.com/tekoapp/teko-backoffice-core-bff/issues/13)) ([3cef233](https://github.com/tekoapp/teko-backoffice-core-bff/commit/3cef233ba87c5165acd02176f2672c4acf894982))
+
 ## [1.0.0-beta.5](https://github.com/tekoapp/teko-backoffice-core-bff/compare/v1.0.0-beta.4...v1.0.0-beta.5) (2026-12-31)
 
 ### Features
