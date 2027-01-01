@@ -9,19 +9,20 @@ Cada dominio se monta en `/api/<dominio>/v1` y publica su contrato en `openapi/<
 los DTOs (`pnpm openapi`; el job `verify` falla si quedó desactualizado). `GET /api/core/v1/health` es la única ruta
 pública.
 
-| Dominio      | Rutas                                                                                                        | Permiso                                           |
-| ------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
-| `operations` | `GET panel/dashboard`                                                                                        | `teko:dashboard.read`                             |
-| `operations` | `GET panel/payments-summary`, `GET panel/payments-trends`                                                    | `teko:payments-audit.read`                        |
-| `operations` | `GET panel/counters`                                                                                         | sesión; cada contador exige el permiso de su cola |
-| `operations` | `GET users?search=&size=` (búsqueda global por nombre o correo; `GET admin/users` del core)                  | `teko:user.read`                                  |
-| `operations` | `GET professionals?search=&size=` (nombre, correo o documento; `GET admin/professionals` del core)           | `teko:professionals.read`                         |
-| `finance`    | `GET refund-requests`, `GET refund-requests/:referenceId`, `POST …/approve`, `POST …/reject`                 | `teko:payments-refund.manage`                     |
-| `finance`    | `GET payments/:referenceId`                                                                                  | `teko:payments-audit.read`                        |
-| `catalogs`   | `GET categories`, `GET categories/:id`                                                                       | `teko:categories.read`                            |
-| `catalogs`   | `POST categories`                                                                                            | `teko:categories.create`                          |
-| `catalogs`   | `PATCH categories/:id`, `PATCH categories/:id/status` (`{status}`), `PATCH categories/:id/toggle-visibility` | `teko:categories.update`                          |
-| `catalogs`   | `DELETE categories/:id`                                                                                      | `teko:categories.delete`                          |
+| Dominio      | Rutas                                                                                                            | Permiso                                           |
+| ------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `operations` | `GET panel/dashboard`                                                                                            | `teko:dashboard.read`                             |
+| `operations` | `GET panel/payments-summary`, `GET panel/payments-trends`                                                        | `teko:payments-audit.read`                        |
+| `operations` | `GET panel/counters`                                                                                             | sesión; cada contador exige el permiso de su cola |
+| `operations` | `GET users?search=&size=` (búsqueda global por nombre o correo; `GET admin/users` del core)                      | `teko:user.read`                                  |
+| `operations` | `GET professionals?search=&size=` (nombre, correo o documento; `GET admin/professionals` del core)               | `teko:professionals.read`                         |
+| `operations` | `POST users/:referenceId/mfa/reset` (`{ reason }`; `POST admin/users/reference/:referenceId/mfa/reset` del core) | `teko:user-mfa.reset`                             |
+| `finance`    | `GET refund-requests`, `GET refund-requests/:referenceId`, `POST …/approve`, `POST …/reject`                     | `teko:payments-refund.manage`                     |
+| `finance`    | `GET payments/:referenceId`                                                                                      | `teko:payments-audit.read`                        |
+| `catalogs`   | `GET categories`, `GET categories/:id`                                                                           | `teko:categories.read`                            |
+| `catalogs`   | `POST categories`                                                                                                | `teko:categories.create`                          |
+| `catalogs`   | `PATCH categories/:id`, `PATCH categories/:id/status` (`{status}`), `PATCH categories/:id/toggle-visibility`     | `teko:categories.update`                          |
+| `catalogs`   | `DELETE categories/:id`                                                                                          | `teko:categories.delete`                          |
 
 `platform:admin` alcanza para todo. El core vuelve a autorizar con el token.
 
