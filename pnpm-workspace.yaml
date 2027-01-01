@@ -11,3 +11,6 @@ minimumReleaseAgeExclude:
 # auditConfig:
 #   ignoreGhsas:
 #     - GHSA-xxxx-xxxx-xxxx # motivo, quién lo evaluó y cuándo se revisa
+overrides:
+  # GHSA de minimatch < 11.0.25 (alerta de Dependabot).
+  minimatch@>=11.0.0 <11.0.25: ^11.0.25
