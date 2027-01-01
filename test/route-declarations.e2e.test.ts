@@ -73,6 +73,7 @@ describe('declaración de acceso de cada ruta', () => {
       'GET refund-requests/:referenceId': 'teko:payments-refund.manage',
       'POST refund-requests/:referenceId/approve': 'teko:payments-refund.manage',
       'POST refund-requests/:referenceId/reject': 'teko:payments-refund.manage',
+      'POST users/:referenceId/mfa/reset': 'teko:user-mfa.reset',
       'GET panel/dashboard': 'teko:dashboard.read',
       'GET panel/payments-summary': 'teko:payments-audit.read',
       'GET panel/payments-trends': 'teko:payments-audit.read',
