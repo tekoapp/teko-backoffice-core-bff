@@ -240,7 +240,7 @@
             "name": "search",
             "required": true,
             "in": "query",
-            "description": "Nombre o correo (parcial)",
+            "description": "Nombre, correo o número de documento (parcial)",
             "schema": {
               "minLength": 2,
               "maxLength": 100,

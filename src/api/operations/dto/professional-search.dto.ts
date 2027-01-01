@@ -3,7 +3,15 @@ import type { ProfessionalMatch } from '../../../modules/operations/professional
 import { UserSearchQueryDto } from './user-search.dto.js';
 
 /** Mismos límites que la búsqueda de usuarios; aquí el término también puede ser un documento. */
-export class ProfessionalSearchQueryDto extends UserSearchQueryDto {}
+export class ProfessionalSearchQueryDto extends UserSearchQueryDto {
+  // Solo cambia la descripción: la validación se hereda.
+  @ApiProperty({
+    minLength: 2,
+    maxLength: 100,
+    description: 'Nombre, correo o número de documento (parcial)',
+  })
+  override search!: string;
+}
 
 export class ProfessionalMatchDto implements ProfessionalMatch {
   @ApiProperty({ format: 'uuid' }) referenceId!: string;
